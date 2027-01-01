@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 
 FILES = {}
 FILES['build.gradle'] = r'''plugins { id 'fabric-loom' version '1.14-SNAPSHOT' }
-version = '1.3.0'
+version = '1.4.0'
 group = 'com.falcon'
 base { archivesName = 'falcon-client' }
 dependencies {
@@ -153,7 +153,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Block and entity boxes. Singleplayer only. */
+/** Block and entity boxes. Singleplayer, or servers where you are op. */
 public final class Esp {
     private static final int RADIUS = 2, MAX_BOXES = 128;
 
@@ -180,7 +180,7 @@ public final class Esp {
             world = c.world;
             reset();
         }
-        if (!c.isInSingleplayer() || !(Module.BLOCK_ESP.on || Module.ENTITY_HIGHLIGHT.on)) return;
+        if (!Falcon.espAllowed(c) || !(Module.BLOCK_ESP.on || Module.ENTITY_HIGHLIGHT.on)) return;
         if (Module.BLOCK_ESP.on) scan(c);
         try (var scope = c.newGizmoScope()) {
             if (Module.BLOCK_ESP.on) {
@@ -347,6 +347,7 @@ import net.minecraft.client.option.CloudRenderMode;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.fog.FogRenderer;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.command.DefaultPermissions;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.ContainerComponent;
 import net.minecraft.entity.EquipmentSlot;
@@ -538,7 +539,7 @@ public class Falcon implements ClientModInitializer {
 
         if (ticks % 20 == 0) {
             chests.clear();
-            if (Module.CHEST_FINDER.on && c.isInSingleplayer()) findChests(c);
+            if (Module.CHEST_FINDER.on && espAllowed(c)) findChests(c);
         }
 
         Esp.tick(c);
@@ -601,7 +602,7 @@ public class Falcon implements ClientModInitializer {
             }
         }
         if (Module.DEATH_COORDS.on && death != null) lines.add("Died at " + death.toShortString());
-        if (Module.CHEST_FINDER.on && c.isInSingleplayer()) {
+        if (Module.CHEST_FINDER.on && espAllowed(c)) {
             for (BlockPos p : chests.subList(0, Math.min(5, chests.size()))) {
                 lines.add("Chest " + p.toShortString() + " (" + (int) Math.sqrt(p.getSquaredDistance(pos)) + "m)");
             }
@@ -655,6 +656,12 @@ public class Falcon implements ClientModInitializer {
             key(ctx, "_", w - 40, 72, c.options.jumpKey);
             key(ctx, "R", w - 22, 72, c.options.useKey);
         }
+    }
+
+    /** ESP works in singleplayer, or on a server where you are an operator (your own server). */
+    static boolean espAllowed(MinecraftClient c) {
+        return c.player != null && (c.isInSingleplayer()
+                || c.player.getPermissions().hasPermission(DefaultPermissions.GAMEMASTERS));
     }
 
     private static void watermark(DrawContext ctx, MinecraftClient c, int w) {
@@ -743,7 +750,7 @@ public class MenuScreen extends Screen {
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BANNER, l, t, 0.0f, 0.0f, 324, 18, 324, 18);
         ctx.drawTextWithShadow(textRenderer, "\u00a7lFALCON", l + 24, t + 5, Ui.ACCENT);
         ctx.drawTextWithShadow(textRenderer, "CLIENT", l + 28 + textRenderer.getWidth("\u00a7lFALCON"), t + 5, Ui.TEXT);
-        ctx.drawTextWithShadow(textRenderer, "v1.3", l + 276, t + 5, Ui.MUTED);
+        ctx.drawTextWithShadow(textRenderer, "v1.4", l + 276, t + 5, Ui.MUTED);
 
         for (int i = 0; i < TABS.length; i++) {
             Ui.button(ctx, l + 4 + i * 80, t + 22, 76, 16, TABS[i], i == tab, mx, my);
@@ -764,9 +771,9 @@ public class MenuScreen extends Screen {
 
         if (tab == 3) {
             ctx.drawTextWithShadow(textRenderer, "Tap ... or right click Block ESP to pick blocks", l + 6, t + 96, Ui.MUTED);
-            boolean sp = client.isInSingleplayer();
-            ctx.drawTextWithShadow(textRenderer, sp ? "ESP works in singleplayer only" : "ESP and chest finder are off on servers",
-                    l + 6, t + 108, sp ? Ui.MUTED : Ui.ACCENT);
+            boolean ok = Falcon.espAllowed(client);
+            ctx.drawTextWithShadow(textRenderer, ok ? "ESP is active here" : "ESP is off: you need op on this server",
+                    l + 6, t + 108, ok ? Ui.MUTED : Ui.ACCENT);
         }
         long on = Arrays.stream(Module.values()).filter(m -> m.on).count();
         ctx.drawTextWithShadow(textRenderer, on + " enabled", l + 6, t + 197, Ui.MUTED);
@@ -815,7 +822,7 @@ public class MenuScreen extends Screen {
 FILES['src/main/java/com/falcon/Module.java'] = r'''package com.falcon;
 
 public enum Module {
-    FPS("FPS", 1), PING("Ping", 1), CHEST_FINDER("Chest finder (SP)", 3),
+    FPS("FPS", 1), PING("Ping", 1), CHEST_FINDER("Chest finder", 3),
     ARMOR("Armor status", 0), POTIONS("Potion timers", 0), CPS("CPS", 0),
     KEYSTROKES("Keystrokes", 0), COMBO("Combo counter", 0), COOLDOWN("Cooldown bar", 0),
     CROSSHAIR("Crosshair", 0), LOW_FIRE("Low fire", 0), LOW_SHIELD("Low shield", 0),
@@ -824,7 +831,7 @@ public enum Module {
     ENTITY_DISTANCE("Entity limit", 2), DEATH_COORDS("Death coords", 1), DURABILITY("Durability alert", 1),
     LIGHT("Light level", 1), SATURATION("Saturation", 1), TOTEMS("Totem counter", 0),
     SHULKER("Shulker preview", 1), BLOCK_INFO("Block info", 1),
-    BLOCK_ESP("Block ESP (SP)", 3), ENTITY_HIGHLIGHT("Entity ESP (SP)", 3);
+    BLOCK_ESP("Block ESP", 3), ENTITY_HIGHLIGHT("Entity ESP", 3);
 
     public final String label;
     public final int tab;
@@ -945,7 +952,7 @@ public class ShieldMixin {
 FILES['src/main/resources/fabric.mod.json'] = r'''{
   "schemaVersion": 1,
   "id": "falcon",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "name": "Falcon Client",
   "icon": "assets/falcon/icon.png",
   "environment": "client",
