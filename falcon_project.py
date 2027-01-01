@@ -576,3 +576,17 @@ for x in range(324):
 small=im.resize((18,18),Image.LANCZOS)
 ban.alpha_composite(small,(2,0)); ban.alpha_composite(small.transpose(Image.FLIP_LEFT_RIGHT),(304,0))
 ban.save('src/main/resources/assets/falcon/textures/gui/banner.png')
+
+
+# On GitHub, build here so that a failed build leaves its log in the repo.
+if os.environ.get('GITHUB_ACTIONS'):
+    import subprocess, sys
+    run = subprocess.run(['gradle', 'build'], capture_output=True, text=True)
+    print(run.stdout + run.stderr)
+    if run.returncode:
+        open('build.log', 'w').write((run.stdout + run.stderr)[-40000:])
+        for args in (['config', 'user.name', 'github-actions'],
+                     ['config', 'user.email', 'github-actions@users.noreply.github.com'],
+                     ['add', '-f', 'build.log'], ['commit', '-m', 'build log'], ['push']):
+            subprocess.run(['git'] + args)
+        sys.exit(1)
