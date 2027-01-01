@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 
 FILES = {}
 FILES['build.gradle'] = r'''plugins { id 'fabric-loom' version '1.14-SNAPSHOT' }
-version = '1.1.0'
+version = '1.2.0'
 group = 'com.falcon'
 base { archivesName = 'falcon-client' }
 dependencies {
@@ -25,6 +25,299 @@ FILES['settings.gradle'] = r'''pluginManagement {
     }
 }
 rootProject.name = 'falcon-client'
+'''
+FILES['src/main/java/com/falcon/BlockEspScreen.java'] = r'''package com.falcon;
+
+import net.minecraft.client.gui.Click;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.item.ItemStack;
+import net.minecraft.text.Text;
+
+/** Pick which blocks to highlight. Tap a block to toggle it, tap its colour square to change colour. */
+public class BlockEspScreen extends Screen {
+    private static final int PER_PAGE = 16;
+    private static int page;
+    private final Screen parent;
+
+    public BlockEspScreen(Screen parent) {
+        super(Text.literal("Block ESP"));
+        this.parent = parent;
+    }
+
+    private static int pages() {
+        return (EspBlock.values().length + PER_PAGE - 1) / PER_PAGE;
+    }
+
+    private int left() {
+        return width / 2 - 162;
+    }
+
+    private int top() {
+        return Math.max(2, height / 2 - 108);
+    }
+
+    @Override
+    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        ctx.fillGradient(0, 0, width, height, 0xC0140A2E, 0xD0041C2C);
+    }
+
+    @Override
+    public void render(DrawContext ctx, int mx, int my, float delta) {
+        super.render(ctx, mx, my, delta);
+        int l = left(), t = top();
+        ctx.fill(l, t, l + 324, t + 214, Ui.PANEL);
+        ctx.fill(l, t, l + 324, t + 2, Ui.ACCENT);
+        ctx.drawCenteredTextWithShadow(textRenderer, "BLOCK ESP  " + (page + 1) + "/" + pages(), width / 2, t + 7, Ui.TEXT);
+
+        EspBlock[] all = EspBlock.values();
+        for (int i = 0; i < PER_PAGE && page * PER_PAGE + i < all.length; i++) {
+            EspBlock b = all[page * PER_PAGE + i];
+            int x = l + 4 + (i % 2) * 160, y = t + 20 + (i / 2) * 20;
+            ctx.fill(x, y, x + 156, y + 18, Ui.in(mx, my, x, y, 156, 18) ? Ui.HOVER : Ui.ROW);
+            if (b.on) ctx.fill(x, y, x + 2, y + 18, EspBlock.COLORS[b.color]);
+            ctx.drawItem(new ItemStack(b.icon), x + 4, y + 1);
+            ctx.drawTextWithShadow(textRenderer, b.label, x + 23, y + 5, b.on ? Ui.TEXT : Ui.MUTED);
+            ctx.fill(x + 120, y + 3, x + 132, y + 15, Ui.TEXT);
+            ctx.fill(x + 121, y + 4, x + 131, y + 14, EspBlock.COLORS[b.color]);
+            Ui.toggle(ctx, x + 136, y + 5, b.on);
+        }
+        ctx.drawCenteredTextWithShadow(textRenderer, "Tap the colour square to change colour", width / 2, t + 182, Ui.MUTED);
+        Ui.button(ctx, l + 4, t + 193, 80, 17, "< Prev", false, mx, my);
+        Ui.button(ctx, width / 2 - 40, t + 193, 80, 17, "Back", false, mx, my);
+        Ui.button(ctx, l + 240, t + 193, 80, 17, "Next >", false, mx, my);
+    }
+
+    @Override
+    public boolean mouseClicked(Click click, boolean doubled) {
+        double mx = click.x(), my = click.y();
+        int l = left(), t = top();
+        EspBlock[] all = EspBlock.values();
+        for (int i = 0; i < PER_PAGE && page * PER_PAGE + i < all.length; i++) {
+            EspBlock b = all[page * PER_PAGE + i];
+            int x = l + 4 + (i % 2) * 160, y = t + 20 + (i / 2) * 20;
+            if (!Ui.in(mx, my, x, y, 156, 18)) continue;
+            if (Ui.in(mx, my, x + 116, y, 18, 18)) {
+                b.color = (b.color + 1) % EspBlock.COLORS.length;
+                Ui.click(1.2f);
+            } else {
+                b.on = !b.on;
+                Ui.click(b.on ? 1.4f : 0.7f);
+            }
+            Esp.reset();
+            Falcon.save();
+            return true;
+        }
+        if (Ui.in(mx, my, l + 4, t + 193, 80, 17)) {
+            page = (page + pages() - 1) % pages();
+        } else if (Ui.in(mx, my, l + 240, t + 193, 80, 17)) {
+            page = (page + 1) % pages();
+        } else if (Ui.in(mx, my, width / 2 - 40, t + 193, 80, 17)) {
+            close();
+        } else {
+            return super.mouseClicked(click, doubled);
+        }
+        Ui.click(1.0f);
+        return true;
+    }
+
+    @Override
+    public void close() {
+        client.setScreen(parent);
+    }
+}
+'''
+FILES['src/main/java/com/falcon/Esp.java'] = r'''package com.falcon;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.DrawStyle;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.mob.Monster;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.world.chunk.WorldChunk;
+import net.minecraft.world.debug.gizmo.GizmoDrawing;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Block and entity boxes. Singleplayer only. */
+public final class Esp {
+    private static final int RADIUS = 2, MAX_BOXES = 128;
+
+    private record Found(BlockPos pos, EspBlock type) {}
+
+    private static final Map<Long, List<Found>> CHUNKS = new HashMap<>();
+    private static final Map<Block, EspBlock> TYPES = new HashMap<>();
+    private static List<Found> nearest = List.of();
+    private static ClientWorld world;
+    private static int cursor;
+
+    private Esp() {}
+
+    /** Forget scan results, for example after the block selection changes. */
+    public static void reset() {
+        TYPES.clear();
+        CHUNKS.clear();
+        nearest = List.of();
+        cursor = 0;
+    }
+
+    static void tick(MinecraftClient c) {
+        if (c.world != world) {
+            world = c.world;
+            reset();
+        }
+        if (!c.isInSingleplayer() || !(Module.BLOCK_ESP.on || Module.ENTITY_HIGHLIGHT.on)) return;
+        if (Module.BLOCK_ESP.on) scan(c);
+        try (var scope = c.newGizmoScope()) {
+            if (Module.BLOCK_ESP.on) {
+                for (Found f : nearest) {
+                    GizmoDrawing.box(f.pos(), DrawStyle.stroked(EspBlock.COLORS[f.type().color], 3.0f)).ignoreOcclusion();
+                }
+            }
+            if (Module.ENTITY_HIGHLIGHT.on) {
+                for (Entity e : c.world.getEntities()) {
+                    if (e == c.player) continue;
+                    int color;
+                    if (e instanceof PlayerEntity) color = 0xFFFF3B3B;
+                    else if (e instanceof Monster) color = 0xFFFF8C00;
+                    else if (e instanceof LivingEntity) color = 0xFF39FF14;
+                    else if (e instanceof ItemEntity) color = 0xFFFFE600;
+                    else continue;
+                    GizmoDrawing.box(e.getBoundingBox(), DrawStyle.stroked(color, 2.5f)).ignoreOcclusion();
+                }
+            }
+        }
+    }
+
+    /** One chunk per tick, so weak phones do not stutter. */
+    private static void scan(MinecraftClient c) {
+        if (TYPES.isEmpty()) {
+            for (Block b : Registries.BLOCK) {
+                for (EspBlock type : EspBlock.values()) {
+                    if (type.on && type.match.test(b)) TYPES.put(b, type);
+                }
+            }
+        }
+        int side = RADIUS * 2 + 1;
+        int step = cursor++ % (side * side);
+        int x = c.player.getChunkPos().x + step % side - RADIUS;
+        int z = c.player.getChunkPos().z + step / side - RADIUS;
+        CHUNKS.put(ChunkPos.toLong(x, z), find(c.world.getChunk(x, z), x, z));
+        if (cursor % 5 == 0) sort(c);
+    }
+
+    private static List<Found> find(WorldChunk chunk, int cx, int cz) {
+        List<Found> found = new ArrayList<>();
+        ChunkSection[] sections = chunk.getSectionArray();
+        for (int i = 0; i < sections.length; i++) {
+            ChunkSection section = sections[i];
+            if (section.isEmpty() || !section.hasAny(s -> TYPES.containsKey(s.getBlock()))) continue;
+            int baseY = chunk.sectionIndexToCoord(i) << 4;
+            for (int x = 0; x < 16; x++) {
+                for (int y = 0; y < 16; y++) {
+                    for (int z = 0; z < 16; z++) {
+                        BlockState state = section.getBlockState(x, y, z);
+                        EspBlock type = TYPES.get(state.getBlock());
+                        if (type != null) found.add(new Found(new BlockPos((cx << 4) + x, baseY + y, (cz << 4) + z), type));
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    private static void sort(MinecraftClient c) {
+        int px = c.player.getChunkPos().x, pz = c.player.getChunkPos().z;
+        CHUNKS.keySet().removeIf(key -> Math.abs(ChunkPos.getPackedX(key) - px) > RADIUS
+                || Math.abs(ChunkPos.getPackedZ(key) - pz) > RADIUS);
+        BlockPos me = c.player.getBlockPos();
+        nearest = CHUNKS.values().stream().flatMap(List::stream)
+                .sorted(Comparator.comparingDouble(f -> f.pos().getSquaredDistance(me)))
+                .limit(MAX_BOXES).toList();
+    }
+}
+'''
+FILES['src/main/java/com/falcon/EspBlock.java'] = r'''package com.falcon;
+
+import net.minecraft.block.BedBlock;
+import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.ShulkerBoxBlock;
+
+import java.util.List;
+import java.util.function.Predicate;
+
+public enum EspBlock {
+    DIAMOND("Diamond ore", 0, true, Blocks.DIAMOND_ORE, is(Blocks.DIAMOND_ORE, Blocks.DEEPSLATE_DIAMOND_ORE)),
+    DEBRIS("Ancient debris", 3, true, Blocks.ANCIENT_DEBRIS, is(Blocks.ANCIENT_DEBRIS)),
+    EMERALD("Emerald ore", 1, false, Blocks.EMERALD_ORE, is(Blocks.EMERALD_ORE, Blocks.DEEPSLATE_EMERALD_ORE)),
+    GOLD("Gold ore", 2, false, Blocks.GOLD_ORE, is(Blocks.GOLD_ORE, Blocks.DEEPSLATE_GOLD_ORE, Blocks.NETHER_GOLD_ORE)),
+    IRON("Iron ore", 8, false, Blocks.IRON_ORE, is(Blocks.IRON_ORE, Blocks.DEEPSLATE_IRON_ORE)),
+    COPPER("Copper ore", 3, false, Blocks.COPPER_ORE, is(Blocks.COPPER_ORE, Blocks.DEEPSLATE_COPPER_ORE)),
+    COAL("Coal ore", 8, false, Blocks.COAL_ORE, is(Blocks.COAL_ORE, Blocks.DEEPSLATE_COAL_ORE)),
+    LAPIS("Lapis ore", 7, false, Blocks.LAPIS_ORE, is(Blocks.LAPIS_ORE, Blocks.DEEPSLATE_LAPIS_ORE)),
+    REDSTONE("Redstone ore", 4, false, Blocks.REDSTONE_ORE, is(Blocks.REDSTONE_ORE, Blocks.DEEPSLATE_REDSTONE_ORE)),
+    QUARTZ("Quartz ore", 8, false, Blocks.NETHER_QUARTZ_ORE, is(Blocks.NETHER_QUARTZ_ORE)),
+    CHEST("Chest", 3, true, Blocks.CHEST, is(Blocks.CHEST)),
+    TRAPPED("Trapped chest", 4, false, Blocks.TRAPPED_CHEST, is(Blocks.TRAPPED_CHEST)),
+    ENDER("Ender chest", 6, false, Blocks.ENDER_CHEST, is(Blocks.ENDER_CHEST)),
+    BARREL("Barrel", 2, true, Blocks.BARREL, is(Blocks.BARREL)),
+    SHULKER("Shulker box", 5, true, Blocks.SHULKER_BOX, b -> b instanceof ShulkerBoxBlock),
+    SPAWNER("Spawner", 5, true, Blocks.SPAWNER, is(Blocks.SPAWNER)),
+    TRIAL("Trial spawner", 3, false, Blocks.TRIAL_SPAWNER, is(Blocks.TRIAL_SPAWNER)),
+    VAULT("Vault", 2, false, Blocks.VAULT, is(Blocks.VAULT)),
+    FURNACE("Furnaces", 8, false, Blocks.FURNACE, is(Blocks.FURNACE, Blocks.BLAST_FURNACE, Blocks.SMOKER)),
+    HOPPER("Hopper", 8, false, Blocks.HOPPER, is(Blocks.HOPPER)),
+    DISPENSER("Dispenser", 8, false, Blocks.DISPENSER, is(Blocks.DISPENSER, Blocks.DROPPER)),
+    BEACON("Beacon", 0, false, Blocks.BEACON, is(Blocks.BEACON)),
+    ENCHANT("Enchant table", 6, false, Blocks.ENCHANTING_TABLE, is(Blocks.ENCHANTING_TABLE)),
+    BREWING("Brewing stand", 2, false, Blocks.BREWING_STAND, is(Blocks.BREWING_STAND)),
+    PORTAL("Nether portal", 6, false, Blocks.OBSIDIAN, is(Blocks.NETHER_PORTAL)),
+    END_FRAME("End portal", 1, false, Blocks.END_PORTAL_FRAME, is(Blocks.END_PORTAL_FRAME, Blocks.END_PORTAL)),
+    AMETHYST("Budding amethyst", 6, false, Blocks.BUDDING_AMETHYST, is(Blocks.BUDDING_AMETHYST)),
+    SUSPICIOUS("Suspicious sand", 2, false, Blocks.SUSPICIOUS_SAND, is(Blocks.SUSPICIOUS_SAND, Blocks.SUSPICIOUS_GRAVEL)),
+    BEES("Bee nest", 2, false, Blocks.BEE_NEST, is(Blocks.BEE_NEST, Blocks.BEEHIVE)),
+    BED("Beds", 4, false, Blocks.RED_BED, b -> b instanceof BedBlock);
+
+    public static final String[] COLOR_NAMES = {"Cyan", "Lime", "Yellow", "Orange", "Red", "Pink", "Purple", "Blue", "White"};
+    public static final int[] COLORS = {0xFF00E5FF, 0xFF39FF14, 0xFFFFE600, 0xFFFF8C00, 0xFFFF3B3B,
+            0xFFFF4FD8, 0xFFA855F7, 0xFF3B82F6, 0xFFFFFFFF};
+
+    public final String label;
+    public final int defaultColor;
+    public final boolean defaultOn;
+    public final Block icon;
+    public final Predicate<Block> match;
+    public int color;
+    public boolean on;
+
+    EspBlock(String label, int color, boolean on, Block icon, Predicate<Block> match) {
+        this.label = label;
+        this.defaultColor = color;
+        this.defaultOn = on;
+        this.color = color;
+        this.on = on;
+        this.icon = icon;
+        this.match = match;
+    }
+
+    private static Predicate<Block> is(Block... blocks) {
+        return List.of(blocks)::contains;
+    }
+}
 '''
 FILES['src/main/java/com/falcon/Falcon.java'] = r'''package com.falcon;
 
@@ -51,7 +344,6 @@ import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.option.CloudRenderMode;
 import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.DrawStyle;
 import net.minecraft.client.render.fog.FogRenderer;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.component.DataComponentTypes;
@@ -71,7 +363,6 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.LightType;
-import net.minecraft.world.debug.gizmo.GizmoDrawing;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
@@ -194,10 +485,19 @@ public class Falcon implements ClientModInitializer {
             }
         }
         for (Module m : Module.values()) m.on = Boolean.parseBoolean(PROPS.getProperty(m.name(), "false"));
+        for (EspBlock b : EspBlock.values()) {
+            b.on = Boolean.parseBoolean(PROPS.getProperty("esp." + b.name(), String.valueOf(b.defaultOn)));
+            int color = Integer.parseInt(PROPS.getProperty("color." + b.name(), String.valueOf(b.defaultColor)));
+            b.color = Math.floorMod(color, EspBlock.COLORS.length);
+        }
     }
 
-    private static void save() {
+    static void save() {
         for (Module m : Module.values()) PROPS.setProperty(m.name(), String.valueOf(m.on));
+        for (EspBlock b : EspBlock.values()) {
+            PROPS.setProperty("esp." + b.name(), String.valueOf(b.on));
+            PROPS.setProperty("color." + b.name(), String.valueOf(b.color));
+        }
         try (OutputStream out = Files.newOutputStream(FILE)) {
             PROPS.store(out, "Falcon Client");
         } catch (IOException e) {
@@ -237,16 +537,10 @@ public class Falcon implements ClientModInitializer {
 
         if (ticks % 20 == 0) {
             chests.clear();
-            if ((Module.CHEST_FINDER.on || Module.CHEST_HIGHLIGHT.on) && c.isInSingleplayer()) findChests(c);
+            if (Module.CHEST_FINDER.on && c.isInSingleplayer()) findChests(c);
         }
 
-        if (Module.CHEST_HIGHLIGHT.on && c.isInSingleplayer()) {
-            try (var scope = c.newGizmoScope()) {
-                for (BlockPos p : chests) {
-                    GizmoDrawing.box(p, DrawStyle.stroked(0xFFFFAA00, 3.0f)).ignoreOcclusion();
-                }
-            }
-        }
+        Esp.tick(c);
     }
 
     private void findChests(MinecraftClient c) {
@@ -389,14 +683,19 @@ public class Falcon implements ClientModInitializer {
 FILES['src/main/java/com/falcon/MenuScreen.java'] = r'''package com.falcon;
 
 import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
+import java.util.Arrays;
+import java.util.List;
+
 public class MenuScreen extends Screen {
     private static final Identifier BANNER = Identifier.of("falcon", "textures/gui/banner.png");
+    private static final String[] TABS = {"PvP", "HUD", "Boost", "ESP"};
+    private static int tab;
     private final Screen parent;
 
     public MenuScreen(Screen parent) {
@@ -404,41 +703,86 @@ public class MenuScreen extends Screen {
         this.parent = parent;
     }
 
-    @Override
-    protected void init() {
-        int i = 0;
-        for (Module m : Module.values()) {
-            int x = width / 2 - 154 + (i % 3) * 104;
-            int y = 24 + (i / 3) * 20;
-            addDrawableChild(ButtonWidget.builder(name(m), b -> {
-                Falcon.toggle(m);
-                b.setMessage(name(m));
-            }).dimensions(x, y, 100, 18).build());
-            i++;
-        }
-        addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> close())
-                .dimensions(width / 2 + 54, 24 + ((i - 1) / 3) * 20, 100, 18).build());
+    private int left() {
+        return width / 2 - 162;
     }
 
-    private static Text name(Module m) {
-        return Text.literal((m.on ? "\u00a7a" : "\u00a77") + m.label);
+    private int top() {
+        return Math.max(2, height / 2 - 108);
+    }
+
+    private static List<Module> shown() {
+        return Arrays.stream(Module.values()).filter(m -> m.tab == tab).toList();
     }
 
     @Override
     public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        ctx.fillGradient(0, 0, width, height, 0xD0140A2E, 0xE0041C2C);
-        int l = width / 2 - 162, r = width / 2 + 162, t = 4, b = 230;
-        ctx.fill(l, t, r, b, 0xB0101018);
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BANNER, l, t, 0.0f, 0.0f, 324, 18, 324, 18);
-        ctx.fill(l, b - 2, r, b, 0xFF1FB6C9);
-        ctx.fill(l, t + 18, l + 1, b - 2, 0xFF6A3DF0);
-        ctx.fill(r - 1, t + 18, r, b - 2, 0xFF6A3DF0);
+        ctx.fillGradient(0, 0, width, height, 0xC0140A2E, 0xD0041C2C);
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        super.render(ctx, mouseX, mouseY, delta);
-        ctx.drawCenteredTextWithShadow(textRenderer, title, width / 2, 10, 0xFFFFFFFF);
+    public void render(DrawContext ctx, int mx, int my, float delta) {
+        super.render(ctx, mx, my, delta);
+        int l = left(), t = top();
+        ctx.fill(l, t, l + 324, t + 214, Ui.PANEL);
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BANNER, l, t, 0.0f, 0.0f, 324, 18, 324, 18);
+        ctx.drawCenteredTextWithShadow(textRenderer, "FALCON CLIENT", width / 2, t + 5, Ui.TEXT);
+
+        for (int i = 0; i < TABS.length; i++) {
+            Ui.button(ctx, l + 4 + i * 80, t + 22, 76, 16, TABS[i], i == tab, mx, my);
+        }
+
+        List<Module> list = shown();
+        for (int i = 0; i < list.size(); i++) {
+            Module m = list.get(i);
+            int x = l + 4 + (i % 2) * 160, y = t + 44 + (i / 2) * 22;
+            ctx.fill(x, y, x + 156, y + 19, Ui.in(mx, my, x, y, 156, 19) ? Ui.HOVER : Ui.ROW);
+            if (m.on) ctx.fill(x, y, x + 2, y + 19, Ui.ACCENT);
+            ctx.drawTextWithShadow(textRenderer, m.label, x + 7, y + 6, m.on ? Ui.TEXT : Ui.MUTED);
+            if (m == Module.BLOCK_ESP) {
+                Ui.button(ctx, x + 110, y + 2, 20, 15, "...", false, mx, my);
+            }
+            Ui.toggle(ctx, x + 134, y + 5, m.on);
+        }
+
+        if (tab == 3) {
+            ctx.drawTextWithShadow(textRenderer, "Tap ... or right click Block ESP to pick blocks", l + 6, t + 96, Ui.MUTED);
+            ctx.drawTextWithShadow(textRenderer, "ESP works in singleplayer only", l + 6, t + 108, Ui.MUTED);
+        }
+        Ui.button(ctx, width / 2 - 40, t + 192, 80, 17, "Done", false, mx, my);
+    }
+
+    @Override
+    public boolean mouseClicked(Click click, boolean doubled) {
+        double mx = click.x(), my = click.y();
+        int l = left(), t = top();
+        for (int i = 0; i < TABS.length; i++) {
+            if (Ui.in(mx, my, l + 4 + i * 80, t + 22, 76, 16)) {
+                tab = i;
+                Ui.click(1.0f);
+                return true;
+            }
+        }
+        List<Module> list = shown();
+        for (int i = 0; i < list.size(); i++) {
+            Module m = list.get(i);
+            int x = l + 4 + (i % 2) * 160, y = t + 44 + (i / 2) * 22;
+            if (!Ui.in(mx, my, x, y, 156, 19)) continue;
+            if (m == Module.BLOCK_ESP && (click.button() == 1 || Ui.in(mx, my, x + 110, y + 2, 20, 15))) {
+                Ui.click(1.0f);
+                client.setScreen(new BlockEspScreen(this));
+            } else if (click.button() == 0) {
+                Falcon.toggle(m);
+                Ui.click(m.on ? 1.4f : 0.7f);
+            }
+            return true;
+        }
+        if (Ui.in(mx, my, width / 2 - 40, t + 192, 80, 17)) {
+            Ui.click(1.0f);
+            close();
+            return true;
+        }
+        return super.mouseClicked(click, doubled);
     }
 
     @Override
@@ -450,22 +794,60 @@ public class MenuScreen extends Screen {
 FILES['src/main/java/com/falcon/Module.java'] = r'''package com.falcon;
 
 public enum Module {
-    FPS("FPS"), PING("Ping"), CHEST_FINDER("Chest finder (SP)"),
-    ARMOR("Armor status"), POTIONS("Potion timers"), CPS("CPS"),
-    KEYSTROKES("Keystrokes"), COMBO("Combo counter"), COOLDOWN("Cooldown bar"),
-    CROSSHAIR("Crosshair"), LOW_FIRE("Low fire"), LOW_SHIELD("Low shield"),
-    TOGGLE_SPRINT("Toggle sprint"), ZOOM("Zoom (hold C)"), FULLBRIGHT("Fullbright"),
-    PARTICLES("Less particles"), NO_FOG("No fog"), NO_CLOUDS("No clouds"),
-    ENTITY_DISTANCE("Entity limit"), DEATH_COORDS("Death coords"), DURABILITY("Durability alert"),
-    LIGHT("Light level"), SATURATION("Saturation"), TOTEMS("Totem counter"),
-    SHULKER("Shulker preview"), BLOCK_INFO("Block info"),
-    CHEST_HIGHLIGHT("Chest glow (SP)"), ENTITY_HIGHLIGHT("Entity glow (SP)");
+    FPS("FPS", 1), PING("Ping", 1), CHEST_FINDER("Chest finder (SP)", 3),
+    ARMOR("Armor status", 0), POTIONS("Potion timers", 0), CPS("CPS", 0),
+    KEYSTROKES("Keystrokes", 0), COMBO("Combo counter", 0), COOLDOWN("Cooldown bar", 0),
+    CROSSHAIR("Crosshair", 0), LOW_FIRE("Low fire", 0), LOW_SHIELD("Low shield", 0),
+    TOGGLE_SPRINT("Toggle sprint", 0), ZOOM("Zoom (hold C)", 0), FULLBRIGHT("Fullbright", 2),
+    PARTICLES("Less particles", 2), NO_FOG("No fog", 2), NO_CLOUDS("No clouds", 2),
+    ENTITY_DISTANCE("Entity limit", 2), DEATH_COORDS("Death coords", 1), DURABILITY("Durability alert", 1),
+    LIGHT("Light level", 1), SATURATION("Saturation", 1), TOTEMS("Totem counter", 0),
+    SHULKER("Shulker preview", 1), BLOCK_INFO("Block info", 1),
+    BLOCK_ESP("Block ESP (SP)", 3), ENTITY_HIGHLIGHT("Entity ESP (SP)", 3);
 
     public final String label;
+    public final int tab;
     public boolean on;
 
-    Module(String label) {
+    Module(String label, int tab) {
         this.label = label;
+        this.tab = tab;
+    }
+}
+'''
+FILES['src/main/java/com/falcon/Ui.java'] = r'''package com.falcon;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.sound.SoundEvents;
+
+/** Shared look of the Falcon screens. */
+final class Ui {
+    static final int PANEL = 0xF012141C, ROW = 0xFF1C1F2B, HOVER = 0xFF282C3D, ACCENT = 0xFF1FB6C9,
+            PURPLE = 0xFF6A3DF0, TEXT = 0xFFFFFFFF, MUTED = 0xFF9AA0B4, OFF = 0xFF454A5E;
+
+    private Ui() {}
+
+    static boolean in(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    static void button(DrawContext ctx, int x, int y, int w, int h, String label, boolean active, int mx, int my) {
+        ctx.fill(x, y, x + w, y + h, active ? PURPLE : in(mx, my, x, y, w, h) ? HOVER : ROW);
+        ctx.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, label, x + w / 2, y + (h - 8) / 2, TEXT);
+    }
+
+    static void toggle(DrawContext ctx, int x, int y, boolean on) {
+        ctx.fill(x, y, x + 18, y + 9, on ? ACCENT : OFF);
+        int knob = on ? x + 10 : x + 1;
+        ctx.fill(knob, y + 1, knob + 7, y + 8, TEXT);
+    }
+
+    /** Higher pitch when something turns on, lower when it turns off. */
+    static void click(float pitch) {
+        MinecraftClient.getInstance().getSoundManager()
+                .play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, pitch));
     }
 }
 '''
@@ -542,7 +924,7 @@ public class ShieldMixin {
 FILES['src/main/resources/fabric.mod.json'] = r'''{
   "schemaVersion": 1,
   "id": "falcon",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Falcon Client",
   "icon": "assets/falcon/icon.png",
   "environment": "client",
@@ -556,32 +938,8 @@ FILES['src/main/resources/falcon.mixins.json'] = r'''{
   "required": true,
   "package": "com.falcon.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["FireMixin", "ShieldMixin", "HandledScreenAccessor", "OutlineMixin"],
+  "client": ["FireMixin", "ShieldMixin", "HandledScreenAccessor"],
   "injectors": { "defaultRequire": 1 }
-}
-'''
-FILES['src/main/java/com/falcon/mixin/OutlineMixin.java'] = r'''package com.falcon.mixin;
-
-import com.falcon.Module;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.LivingEntity;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
-@Mixin(MinecraftClient.class)
-public class OutlineMixin {
-    @Inject(method = "hasOutline", at = @At("HEAD"), cancellable = true)
-    private void falcon$outline(Entity entity, CallbackInfoReturnable<Boolean> cir) {
-        MinecraftClient c = (MinecraftClient) (Object) this;
-        if (Module.ENTITY_HIGHLIGHT.on && c.isInSingleplayer() && entity != c.player
-                && (entity instanceof LivingEntity || entity instanceof ItemEntity)) {
-            cir.setReturnValue(true);
-        }
-    }
 }
 '''
 for path, text in FILES.items():
