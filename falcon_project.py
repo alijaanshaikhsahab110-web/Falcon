@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 
 FILES = {}
 FILES['build.gradle'] = r'''plugins { id 'fabric-loom' version '1.14-SNAPSHOT' }
-version = '1.2.0'
+version = '1.3.0'
 group = 'com.falcon'
 base { archivesName = 'falcon-client' }
 dependencies {
@@ -59,13 +59,14 @@ public class BlockEspScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        ctx.fillGradient(0, 0, width, height, 0xC0140A2E, 0xD0041C2C);
+        ctx.fillGradient(0, 0, width, height, 0xC0000000, 0xD0240508);
     }
 
     @Override
     public void render(DrawContext ctx, int mx, int my, float delta) {
         super.render(ctx, mx, my, delta);
         int l = left(), t = top();
+        ctx.fill(l - 1, t - 1, l + 325, t + 215, Ui.ACCENT);
         ctx.fill(l, t, l + 324, t + 214, Ui.PANEL);
         ctx.fill(l, t, l + 324, t + 2, Ui.ACCENT);
         ctx.drawCenteredTextWithShadow(textRenderer, "BLOCK ESP  " + (page + 1) + "/" + pages(), width / 2, t + 7, Ui.TEXT);
@@ -606,10 +607,14 @@ public class Falcon implements ClientModInitializer {
             }
         }
 
+        watermark(ctx, c, w);
+
         int y = 28;
         for (String s : lines) {
-            ctx.drawTextWithShadow(c.textRenderer, s, 4, y, 0xFFFFFFFF);
-            y += 10;
+            ctx.fill(2, y - 2, 10 + c.textRenderer.getWidth(s), y + 9, 0x90000000);
+            ctx.fill(2, y - 2, 4, y + 9, Ui.ACCENT);
+            ctx.drawTextWithShadow(c.textRenderer, s, 7, y, 0xFFFFFFFF);
+            y += 11;
         }
 
         if (Module.ARMOR.on) {
@@ -642,14 +647,23 @@ public class Falcon implements ClientModInitializer {
         }
 
         if (Module.KEYSTROKES.on) {
-            key(ctx, "W", w - 40, 4, c.options.forwardKey);
-            key(ctx, "A", w - 58, 22, c.options.leftKey);
-            key(ctx, "S", w - 40, 22, c.options.backKey);
-            key(ctx, "D", w - 22, 22, c.options.rightKey);
-            key(ctx, "L", w - 58, 40, c.options.attackKey);
-            key(ctx, "_", w - 40, 40, c.options.jumpKey);
-            key(ctx, "R", w - 22, 40, c.options.useKey);
+            key(ctx, "W", w - 40, 36, c.options.forwardKey);
+            key(ctx, "A", w - 58, 54, c.options.leftKey);
+            key(ctx, "S", w - 40, 54, c.options.backKey);
+            key(ctx, "D", w - 22, 54, c.options.rightKey);
+            key(ctx, "L", w - 58, 72, c.options.attackKey);
+            key(ctx, "_", w - 40, 72, c.options.jumpKey);
+            key(ctx, "R", w - 22, 72, c.options.useKey);
         }
+    }
+
+    private static void watermark(DrawContext ctx, MinecraftClient c, int w) {
+        String name = "\u00a7lFALCON";
+        int x = w - c.textRenderer.getWidth(name) - 16;
+        ctx.fill(x, 18, w - 4, 32, 0xE6000000);
+        ctx.fill(x, 18, x + 2, 32, Ui.ACCENT);
+        ctx.fill(x, 31, w - 4, 32, Ui.ACCENT);
+        ctx.drawTextWithShadow(c.textRenderer, name, x + 7, 21, Ui.ACCENT);
     }
 
     private static boolean low(ItemStack s) {
@@ -717,16 +731,19 @@ public class MenuScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        ctx.fillGradient(0, 0, width, height, 0xC0140A2E, 0xD0041C2C);
+        ctx.fillGradient(0, 0, width, height, 0xC0000000, 0xD0240508);
     }
 
     @Override
     public void render(DrawContext ctx, int mx, int my, float delta) {
         super.render(ctx, mx, my, delta);
         int l = left(), t = top();
+        ctx.fill(l - 1, t - 1, l + 325, t + 215, Ui.ACCENT);
         ctx.fill(l, t, l + 324, t + 214, Ui.PANEL);
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BANNER, l, t, 0.0f, 0.0f, 324, 18, 324, 18);
-        ctx.drawCenteredTextWithShadow(textRenderer, "FALCON CLIENT", width / 2, t + 5, Ui.TEXT);
+        ctx.drawTextWithShadow(textRenderer, "\u00a7lFALCON", l + 24, t + 5, Ui.ACCENT);
+        ctx.drawTextWithShadow(textRenderer, "CLIENT", l + 28 + textRenderer.getWidth("\u00a7lFALCON"), t + 5, Ui.TEXT);
+        ctx.drawTextWithShadow(textRenderer, "v1.3", l + 276, t + 5, Ui.MUTED);
 
         for (int i = 0; i < TABS.length; i++) {
             Ui.button(ctx, l + 4 + i * 80, t + 22, 76, 16, TABS[i], i == tab, mx, my);
@@ -747,8 +764,12 @@ public class MenuScreen extends Screen {
 
         if (tab == 3) {
             ctx.drawTextWithShadow(textRenderer, "Tap ... or right click Block ESP to pick blocks", l + 6, t + 96, Ui.MUTED);
-            ctx.drawTextWithShadow(textRenderer, "ESP works in singleplayer only", l + 6, t + 108, Ui.MUTED);
+            boolean sp = client.isInSingleplayer();
+            ctx.drawTextWithShadow(textRenderer, sp ? "ESP works in singleplayer only" : "ESP and chest finder are off on servers",
+                    l + 6, t + 108, sp ? Ui.MUTED : Ui.ACCENT);
         }
+        long on = Arrays.stream(Module.values()).filter(m -> m.on).count();
+        ctx.drawTextWithShadow(textRenderer, on + " enabled", l + 6, t + 197, Ui.MUTED);
         Ui.button(ctx, width / 2 - 40, t + 192, 80, 17, "Done", false, mx, my);
     }
 
@@ -824,8 +845,8 @@ import net.minecraft.sound.SoundEvents;
 
 /** Shared look of the Falcon screens. */
 final class Ui {
-    static final int PANEL = 0xF012141C, ROW = 0xFF1C1F2B, HOVER = 0xFF282C3D, ACCENT = 0xFF1FB6C9,
-            PURPLE = 0xFF6A3DF0, TEXT = 0xFFFFFFFF, MUTED = 0xFF9AA0B4, OFF = 0xFF454A5E;
+    static final int PANEL = 0xF50B0B0F, ROW = 0xFF17171D, HOVER = 0xFF24242D, ACCENT = 0xFFE11D2E,
+            TEXT = 0xFFFFFFFF, MUTED = 0xFF8B8B96, OFF = 0xFF3A3A44;
 
     private Ui() {}
 
@@ -834,7 +855,7 @@ final class Ui {
     }
 
     static void button(DrawContext ctx, int x, int y, int w, int h, String label, boolean active, int mx, int my) {
-        ctx.fill(x, y, x + w, y + h, active ? PURPLE : in(mx, my, x, y, w, h) ? HOVER : ROW);
+        ctx.fill(x, y, x + w, y + h, active ? ACCENT : in(mx, my, x, y, w, h) ? HOVER : ROW);
         ctx.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, label, x + w / 2, y + (h - 8) / 2, TEXT);
     }
 
@@ -924,7 +945,7 @@ public class ShieldMixin {
 FILES['src/main/resources/fabric.mod.json'] = r'''{
   "schemaVersion": 1,
   "id": "falcon",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "name": "Falcon Client",
   "icon": "assets/falcon/icon.png",
   "environment": "client",
@@ -950,7 +971,7 @@ for path, text in FILES.items():
 N=512
 im=Image.new('RGBA',(N,N))
 d=ImageDraw.Draw(im)
-d.ellipse((8,8,504,504),fill=(20,28,52),outline=(31,182,201),width=16)
+d.ellipse((8,8,504,504),fill=(12,12,16),outline=(225,29,46),width=16)
 d.polygon([(96,470),(120,260),(170,140),(270,100),(350,140),(385,210),(370,300),(400,470),(256,500)],fill=(78,96,128))
 d.polygon([(250,270),(350,240),(372,310),(400,468),(256,498),(185,430),(215,330)],fill=(240,232,214))
 d.polygon([(262,215),(330,230),(318,300),(285,380),(255,300)],fill=(30,36,54))
@@ -965,7 +986,7 @@ icon=im.resize((128,128),Image.LANCZOS); icon.save('src/main/resources/assets/fa
 ban=Image.new('RGBA',(324,18)); b=ImageDraw.Draw(ban)
 for x in range(324):
     k=x/323
-    b.line([(x,0),(x,17)],fill=(int(106+(31-106)*k),int(61+(182-61)*k),int(240+(201-240)*k),255))
+    b.line([(x,0),(x,17)],fill=(int(12+(150-12)*k),int(12+(14-12)*k),int(16+(24-16)*k),255))
 small=im.resize((18,18),Image.LANCZOS)
 ban.alpha_composite(small,(2,0)); ban.alpha_composite(small.transpose(Image.FLIP_LEFT_RIGHT),(304,0))
 ban.save('src/main/resources/assets/falcon/textures/gui/banner.png')
