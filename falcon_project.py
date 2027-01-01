@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 
 FILES = {}
 FILES['build.gradle'] = r'''plugins { id 'fabric-loom' version '1.14-SNAPSHOT' }
-version = '1.0.0'
+version = '1.1.0'
 group = 'com.falcon'
 base { archivesName = 'falcon-client' }
 dependencies {
@@ -51,6 +51,7 @@ import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.option.CloudRenderMode;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.render.DrawStyle;
 import net.minecraft.client.render.fog.FogRenderer;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.component.DataComponentTypes;
@@ -70,6 +71,7 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.LightType;
+import net.minecraft.world.debug.gizmo.GizmoDrawing;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
@@ -235,7 +237,15 @@ public class Falcon implements ClientModInitializer {
 
         if (ticks % 20 == 0) {
             chests.clear();
-            if (Module.CHEST_FINDER.on && c.isInSingleplayer()) findChests(c);
+            if ((Module.CHEST_FINDER.on || Module.CHEST_HIGHLIGHT.on) && c.isInSingleplayer()) findChests(c);
+        }
+
+        if (Module.CHEST_HIGHLIGHT.on && c.isInSingleplayer()) {
+            try (var scope = c.newGizmoScope()) {
+                for (BlockPos p : chests) {
+                    GizmoDrawing.box(p, DrawStyle.stroked(0xFFFFAA00, 3.0f)).ignoreOcclusion();
+                }
+            }
         }
     }
 
@@ -407,7 +417,7 @@ public class MenuScreen extends Screen {
             i++;
         }
         addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> close())
-                .dimensions(width / 2 - 50, 24 + ((i + 2) / 3) * 20 + 2, 100, 18).build());
+                .dimensions(width / 2 + 54, 24 + ((i - 1) / 3) * 20, 100, 18).build());
     }
 
     private static Text name(Module m) {
@@ -448,7 +458,8 @@ public enum Module {
     PARTICLES("Less particles"), NO_FOG("No fog"), NO_CLOUDS("No clouds"),
     ENTITY_DISTANCE("Entity limit"), DEATH_COORDS("Death coords"), DURABILITY("Durability alert"),
     LIGHT("Light level"), SATURATION("Saturation"), TOTEMS("Totem counter"),
-    SHULKER("Shulker preview"), BLOCK_INFO("Block info");
+    SHULKER("Shulker preview"), BLOCK_INFO("Block info"),
+    CHEST_HIGHLIGHT("Chest glow (SP)"), ENTITY_HIGHLIGHT("Entity glow (SP)");
 
     public final String label;
     public boolean on;
@@ -531,7 +542,7 @@ public class ShieldMixin {
 FILES['src/main/resources/fabric.mod.json'] = r'''{
   "schemaVersion": 1,
   "id": "falcon",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Falcon Client",
   "icon": "assets/falcon/icon.png",
   "environment": "client",
@@ -545,8 +556,32 @@ FILES['src/main/resources/falcon.mixins.json'] = r'''{
   "required": true,
   "package": "com.falcon.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["FireMixin", "ShieldMixin", "HandledScreenAccessor"],
+  "client": ["FireMixin", "ShieldMixin", "HandledScreenAccessor", "OutlineMixin"],
   "injectors": { "defaultRequire": 1 }
+}
+'''
+FILES['src/main/java/com/falcon/mixin/OutlineMixin.java'] = r'''package com.falcon.mixin;
+
+import com.falcon.Module;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.LivingEntity;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(MinecraftClient.class)
+public class OutlineMixin {
+    @Inject(method = "hasOutline", at = @At("HEAD"), cancellable = true)
+    private void falcon$outline(Entity entity, CallbackInfoReturnable<Boolean> cir) {
+        MinecraftClient c = (MinecraftClient) (Object) this;
+        if (Module.ENTITY_HIGHLIGHT.on && c.isInSingleplayer() && entity != c.player
+                && (entity instanceof LivingEntity || entity instanceof ItemEntity)) {
+            cir.setReturnValue(true);
+        }
+    }
 }
 '''
 for path, text in FILES.items():
