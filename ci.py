@@ -55,6 +55,15 @@ public class FalconTest implements FabricClientGameTest {
             context.waitTicks(2);
             context.takeScreenshot("1-hud");
 
+            game.getServer().runCommand("execute as @a at @s run tp @s ~ ~ ~ 18 20");
+            context.waitTicks(5);
+            context.getInput().holdMouse(0);
+            context.waitTicks(20);
+            context.getInput().releaseMouse(0);
+            float yaw = context.computeOnClient(client -> client.player.getYaw());
+            check(Math.abs(net.minecraft.util.math.MathHelper.wrapDegrees(yaw)) < 6.0f, "aim assist turns to the mob, yaw " + yaw);
+
+            context.waitTicks(20);
             int hits = Falcon.hits;
             context.runOnClient(client -> {
                 for (Entity e : client.world.getEntities()) {
@@ -70,12 +79,13 @@ public class FalconTest implements FabricClientGameTest {
             context.waitTicks(10);
             check(Falcon.kills == 1, "kill sound fires");
 
+            int breaks = Falcon.breaks;
             context.runOnClient(client -> {
                 BlockPos chest = client.player.getBlockPos().add(2, 0, 3);
                 client.interactionManager.attackBlock(chest, Direction.UP);
             });
             context.waitTicks(5);
-            check(Falcon.breaks == 1, "break sound fires");
+            check(Falcon.breaks == breaks + 1, "break sound fires");
 
             context.setScreen(() -> new MenuScreen(null));
             context.waitTicks(10);
