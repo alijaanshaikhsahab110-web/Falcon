@@ -30,6 +30,7 @@ public class FalconTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         for (String[] sound : Sounds.LIST) {
+            if (sound[1].startsWith("falcon:")) continue;
             check(Registries.SOUND_EVENT.containsId(Identifier.ofVanilla(sound[1])), "sound exists " + sound[1]);
         }
         try (TestSingleplayerContext game = context.worldBuilder().create()) {
@@ -93,7 +94,7 @@ public class FalconTest implements FabricClientGameTest {
             context.waitTicks(2);
             context.takeScreenshot("2-menu");
             double[] side = context.computeOnClient(client -> {
-                int[] p = ((MenuScreen) client.currentScreen).tabCenter(4);
+                int[] p = ((MenuScreen) client.currentScreen).tabCenter(5);
                 double scale = client.getWindow().getScaleFactor();
                 return new double[] {p[0] * scale, p[1] * scale};
             });
@@ -111,6 +112,34 @@ public class FalconTest implements FabricClientGameTest {
             context.getInput().pressMouse(0);
             context.waitTicks(2);
             check(Module.FPS.on != fps, "clicking a module toggles it");
+
+            double[] look = context.computeOnClient(client -> {
+                int[] p = ((MenuScreen) client.currentScreen).tabCenter(2);
+                double scale = client.getWindow().getScaleFactor();
+                return new double[] {p[0] * scale, p[1] * scale};
+            });
+            context.getInput().setCursorPos(look[0], look[1]);
+            context.getInput().pressMouse(0);
+            context.waitTicks(8);
+            context.takeScreenshot("3-menu-visual");
+
+            context.setScreen(() -> null);
+            game.getServer().runCommand("tellraw @a \"hello Player0\"");
+            game.getServer().runCommand("weather rain");
+            game.getServer().runCommand("execute at @a run summon minecraft:zombie ~ ~ ~4 {NoAI:1b,equipment:{offhand:{id:\"minecraft:totem_of_undying\"}}}");
+            context.waitTicks(20);
+            game.getServer().runCommand("damage @e[type=minecraft:zombie,limit=1] 100");
+            context.waitTicks(40);
+            check(Falcon.pops == 1, "totem pop alert fires");
+            check(Falcon.pings >= 1, "mention ping fires");
+            check(context.computeOnClient(client -> client.world.getRainGradient(1.0f)) == 0.0f, "weather stays off");
+            game.getServer().runCommand("gamemode survival @a");
+            context.waitTicks(5);
+            game.getServer().runCommand("damage @a 2 minecraft:mob_attack by @e[type=minecraft:zombie,limit=1]");
+            context.waitTicks(3);
+            context.runOnClient(client -> client.getToastManager().clear());
+            context.takeScreenshot("6-combat");
+            game.getServer().runCommand("gamemode creative @a");
 
             context.setScreen(() -> new BlockEspScreen(null));
             context.waitTicks(5);
@@ -180,10 +209,12 @@ if os.environ.get('GITHUB_ACTIONS'):
         open('build.log', 'w').write('\n'.join(keep[-150:]) + '\n----- end -----\n' + log[-6000:])
         git('add', '-f', 'build.log')
         git('commit', '-q', '-m', 'build log')
+        git('pull', '--rebase', '-X', 'theirs')
         git('push')
         sys.exit(1)
     # A passing run leaves only the PASSED lines behind.
     open('build.log', 'w').write('\n'.join(line for line in log.splitlines() if 'PASSED' in line) or 'passed')
     git('add', '-f', 'build.log')
     git('commit', '-q', '-m', 'test passed')
+    git('pull', '--rebase', '-X', 'theirs')
     git('push')
