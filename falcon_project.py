@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 
 FILES = {}
 FILES['build.gradle'] = r'''plugins { id 'fabric-loom' version '1.14-SNAPSHOT' }
-version = '2.1.0'
+version = '2.2.0'
 group = 'com.falcon'
 base { archivesName = 'falcon-client' }
 fabricApi {
@@ -34,6 +34,51 @@ FILES['settings.gradle'] = r'''pluginManagement {
     }
 }
 rootProject.name = 'falcon-client'
+'''
+FILES['src/main/java/com/falcon/AimAssist.java'] = r'''package com.falcon;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+
+/** Turns gently toward a nearby mob while you attack. Never targets players. */
+final class AimAssist {
+    private static long last;
+
+    private AimAssist() {}
+
+    static void frame(MinecraftClient c) {
+        long now = System.nanoTime();
+        float seconds = Math.min(0.1f, (now - last) / 1.0e9f);
+        last = now;
+        if (!Module.AIM_ASSIST.on || c.player == null || c.world == null || c.currentScreen != null
+                || !c.options.attackKey.isPressed() || !Falcon.espAllowed(c)) return;
+
+        Vec3d eye = c.player.getEyePos();
+        double best = 30.0;
+        float yawStep = 0.0f, pitchStep = 0.0f;
+        for (Entity e : c.world.getEntities()) {
+            if (!(e instanceof MobEntity mob) || !mob.isAlive() || mob.isInvisible()
+                    || c.player.squaredDistanceTo(mob) > 25.0 || !c.player.canSee(mob)) continue;
+            Vec3d to = mob.getBoundingBox().getCenter().subtract(eye);
+            float yaw = (float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90.0f;
+            float pitch = (float) -Math.toDegrees(Math.atan2(to.y, Math.sqrt(to.x * to.x + to.z * to.z)));
+            float dy = MathHelper.wrapDegrees(yaw - c.player.getYaw());
+            float dp = pitch - c.player.getPitch();
+            double off = Math.sqrt(dy * dy + dp * dp);
+            if (off < best) {
+                best = off;
+                yawStep = dy;
+                pitchStep = dp;
+            }
+        }
+        float part = Math.min(1.0f, seconds * 6.0f);
+        c.player.setYaw(c.player.getYaw() + yawStep * part);
+        c.player.setPitch(MathHelper.clamp(c.player.getPitch() + pitchStep * part, -90.0f, 90.0f));
+    }
+}
 '''
 FILES['src/main/java/com/falcon/BlockEspScreen.java'] = r'''package com.falcon;
 
@@ -442,7 +487,10 @@ public class Falcon implements ClientModInitializer {
             }
         });
 
-        HudElementRegistry.addLast(Identifier.of("falcon", "hud"), (ctx, counter) -> hud(ctx));
+        HudElementRegistry.addLast(Identifier.of("falcon", "hud"), (ctx, counter) -> {
+            AimAssist.frame(MinecraftClient.getInstance());
+            hud(ctx);
+        });
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original -> (ctx, counter) -> {
             MinecraftClient c = MinecraftClient.getInstance();
             if (!Module.CROSSHAIR.on || !c.options.getPerspective().isFirstPerson()) {
@@ -818,6 +866,8 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
@@ -827,10 +877,10 @@ import java.util.List;
 
 /** Main menu: categories on the left, module cards on the right. */
 public class MenuScreen extends Screen {
-    private static final String[] TABS = {"PvP", "HUD", "Boost", "ESP", "Sound"};
+    private static final String[] TABS = {"PvP", "HUD", "Boost", "Assist", "Sound"};
     private static final List<List<Module>> TABLE = table();
     private static final float[] SWITCH = new float[Module.values().length];
-    private static final int H = 222, SIDE = 80;
+    private static final int H = 222, SIDE = 88;
     private static int tab;
     private final Screen parent;
     private final long opened = Util.getMeasuringTimeMs();
@@ -849,7 +899,7 @@ public class MenuScreen extends Screen {
     }
 
     private int w() {
-        return Math.min(410, width - 12);
+        return Math.min(420, width - 6);
     }
 
     private int left() {
@@ -870,6 +920,56 @@ public class MenuScreen extends Screen {
 
     private int cardY(int i) {
         return top() + 33 + (i / 2) * 31;
+    }
+
+    private static ItemStack tabIcon(int index) {
+        return new ItemStack(switch (index) {
+            case 0 -> Items.IRON_SWORD;
+            case 1 -> Items.COMPASS;
+            case 2 -> Items.FEATHER;
+            case 3 -> Items.ENDER_EYE;
+            default -> Items.NOTE_BLOCK;
+        });
+    }
+
+    private static ItemStack icon(Module m) {
+        return new ItemStack(switch (m) {
+            case ARMOR -> Items.DIAMOND_CHESTPLATE;
+            case POTIONS -> Items.POTION;
+            case CPS -> Items.STONE_BUTTON;
+            case KEYSTROKES -> Items.COMPARATOR;
+            case COMBO -> Items.BLAZE_POWDER;
+            case COOLDOWN -> Items.CLOCK;
+            case CROSSHAIR -> Items.TARGET;
+            case LOW_FIRE -> Items.FLINT_AND_STEEL;
+            case LOW_SHIELD -> Items.SHIELD;
+            case TOGGLE_SPRINT -> Items.LEATHER_BOOTS;
+            case ZOOM -> Items.SPYGLASS;
+            case TOTEMS -> Items.TOTEM_OF_UNDYING;
+            case FPS -> Items.REDSTONE;
+            case PING -> Items.REPEATER;
+            case DEATH_COORDS -> Items.SKELETON_SKULL;
+            case DURABILITY -> Items.ANVIL;
+            case LIGHT -> Items.TORCH;
+            case SATURATION -> Items.COOKED_BEEF;
+            case SHULKER -> Items.SHULKER_BOX;
+            case BLOCK_INFO -> Items.BOOK;
+            case MODULE_LIST -> Items.PAPER;
+            case FULLBRIGHT -> Items.GLOWSTONE;
+            case PARTICLES -> Items.FIREWORK_STAR;
+            case NO_FOG -> Items.GLASS;
+            case NO_CLOUDS -> Items.WHITE_WOOL;
+            case ENTITY_DISTANCE -> Items.ARMOR_STAND;
+            case CHEST_FINDER -> Items.CHEST;
+            case BLOCK_ESP -> Items.DIAMOND_ORE;
+            case ENTITY_HIGHLIGHT -> Items.ENDER_EYE;
+            case AIM_ASSIST -> Items.BOW;
+            case HIT_SOUND -> Items.IRON_SWORD;
+            case KILL_SOUND -> Items.DIAMOND_SWORD;
+            case BREAK_SOUND -> Items.DIAMOND_PICKAXE;
+            case MINE_SOUND -> Items.IRON_PICKAXE;
+            case HIT_MARKER -> Items.ARROW;
+        });
     }
 
     /** Opens the module's category and returns a point on its card, in GUI coordinates. */
@@ -912,7 +1012,7 @@ public class MenuScreen extends Screen {
         String status = on + " active";
         if (binding != null) status = "Press a key (Esc clears)";
         else if (bindMode) status = "Tap a module to bind";
-        else if (tab == 3 && !Falcon.espAllowed(client)) status = "ESP needs op here";
+        else if (tab == 3 && !Falcon.espAllowed(client)) status = "Assist needs op here";
         Ui.window(ctx, l, t, w(), H, "CLIENT", status);
 
         ctx.fill(l, t + 27, l + SIDE, t + H - 2, Ui.SIDE);
@@ -923,7 +1023,8 @@ public class MenuScreen extends Screen {
                 Ui.round(ctx, l + 4, y, SIDE - 8, 20, selected ? Ui.ACTIVE : Ui.HOVER);
             }
             if (selected) ctx.fill(l + 4, y + 3, l + 6, y + 17, Ui.ACCENT);
-            ctx.drawTextWithShadow(textRenderer, TABS[i], l + 14, y + 6, selected ? Ui.TEXT : Ui.MUTED);
+            ctx.drawItem(tabIcon(i), l + 9, y + 2);
+            ctx.drawTextWithShadow(textRenderer, TABS[i], l + 29, y + 6, selected ? Ui.TEXT : Ui.MUTED);
             String count = String.valueOf(TABLE.get(i).stream().filter(m -> m.on).count());
             ctx.drawTextWithShadow(textRenderer, count, l + SIDE - 10 - textRenderer.getWidth(count), y + 6,
                     selected ? Ui.ACCENT : Ui.OFF);
@@ -936,13 +1037,15 @@ public class MenuScreen extends Screen {
             Module m = list.get(i);
             int x = cardX(i), y = cardY(i) + drop, w = cardW();
             boolean hover = Ui.in(mx, my, x, y, w, 28);
+            if (hover) Ui.round(ctx, x - 1, y - 1, w + 2, 30, Ui.ACCENT);
             Ui.round(ctx, x, y, w, 28, hover ? Ui.HOVER : m.on ? Ui.ACTIVE : Ui.ROW);
             if (m.on) ctx.fill(x, y + 4, x + 2, y + 24, Ui.ACCENT);
             String name = m.label + (m.key >= 0 ? " \u00a78[" + keyName(m.key) + "]" : "");
-            int room = w - 36;
-            ctx.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(name, room), x + 7, y + 5, Ui.TEXT);
-            ctx.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(m.description, w - (hasOptions(m) ? 30 : 10)),
-                    x + 7, y + 17, Ui.MUTED);
+            ctx.drawItem(icon(m), x + 5, y + 6);
+            int room = w - 54;
+            ctx.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(name, room), x + 25, y + 5, Ui.TEXT);
+            ctx.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(m.description, w - (hasOptions(m) ? 51 : 28)),
+                    x + 25, y + 17, Ui.MUTED);
             float target = m.on ? 1.0f : 0.0f;
             SWITCH[m.ordinal()] += (target - SWITCH[m.ordinal()]) * 0.25f;
             Ui.toggle(ctx, x + w - 26, y + 4, SWITCH[m.ordinal()]);
@@ -1027,7 +1130,7 @@ public enum Module {
     ZOOM("Zoom (C)", 0, "Hold C to zoom"), TOTEMS("Totems", 0, "Totem counter"),
 
     FPS("FPS", 1, "Frames per second"), PING("Ping", 1, "Server delay"),
-    DEATH_COORDS("Death coords", 1, "Where you last died"), DURABILITY("Durability", 1, "Warns before gear breaks"),
+    DEATH_COORDS("Death coords", 1, "Where you last died"), DURABILITY("Durability", 1, "Gear break warning"),
     LIGHT("Light level", 1, "Light where you stand"), SATURATION("Saturation", 1, "Hidden food value"),
     SHULKER("Shulkers", 1, "Peek inside shulkers"), BLOCK_INFO("Block info", 1, "Block you aim at"),
     MODULE_LIST("Module list", 1, "Active module list"),
@@ -1037,10 +1140,10 @@ public enum Module {
     ENTITY_DISTANCE("Entity limit", 2, "Fewer far mobs"),
 
     CHEST_FINDER("Chest finder", 3, "Nearest chests"), BLOCK_ESP("Block ESP", 3, "Boxes on blocks"),
-    ENTITY_HIGHLIGHT("Entity ESP", 3, "Boxes on entities"),
+    ENTITY_HIGHLIGHT("Entity ESP", 3, "Boxes on entities"), AIM_ASSIST("Aim assist", 3, "Mobs only"),
 
     HIT_SOUND("Hit sound", 4, "Plays on hit"), KILL_SOUND("Kill sound", 4, "Plays on kill"),
-    BREAK_SOUND("Break sound", 4, "Plays on break"), MINE_SOUND("Mining sound", 4, "Ticks while you mine"),
+    BREAK_SOUND("Break sound", 4, "Plays on break"), MINE_SOUND("Mining sound", 4, "Ticks when mining"),
     HIT_MARKER("Hit marker", 4, "Flash on hit");
 
     public final String label, description;
@@ -1342,7 +1445,7 @@ public class ShieldMixin {
 FILES['src/main/resources/fabric.mod.json'] = r'''{
   "schemaVersion": 1,
   "id": "falcon",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "name": "Falcon Client",
   "icon": "assets/falcon/icon.png",
   "environment": "client",
