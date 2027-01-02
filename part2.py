@@ -217,8 +217,14 @@ final class Hud {
         LivingEntity t = Effects.target;
         if (c.crosshairTarget instanceof EntityHitResult hit && hit.getEntity() instanceof LivingEntity seen) t = seen;
         if (t == null || !t.isAlive() || t.isInvisible()) return;
+        boolean gear = false;
+        if (Module.TARGET_ARMOR.on) {
+            gear = !t.getMainHandStack().isEmpty();
+            for (EquipmentSlot slot : ARMOR) gear |= !t.getEquippedStack(slot).isEmpty();
+        }
+        if (!gear && !Module.TARGET_HEALTH.on) return;
         int x = w / 2 + 24, y = h / 2 + 16;
-        Ui.round(ctx, x, y, 104, Module.TARGET_ARMOR.on ? 46 : 28, 0xC00C0D12);
+        Ui.round(ctx, x, y, 104, (Module.TARGET_HEALTH.on ? 28 : 16) + (gear ? 18 : 0), 0xC00C0D12);
         ctx.drawTextWithShadow(c.textRenderer, c.textRenderer.trimToWidth(t.getName().getString(), 96), x + 4, y + 4, 0xFFFFFFFF);
         if (Module.TARGET_HEALTH.on) {
             float part = Math.max(0, Math.min(1, t.getHealth() / t.getMaxHealth()));
@@ -226,9 +232,10 @@ final class Hud {
             ctx.fill(x + 4, y + 17, x + 4 + (int) (66 * part), y + 23, part > 0.5f ? 0xFF39D353 : part > 0.25f ? 0xFFFFB020 : 0xFFFF3B3B);
             ctx.drawTextWithShadow(c.textRenderer, String.format("%.1f", t.getHealth()), x + 74, y + 16, 0xFFFFFFFF);
         }
-        if (Module.TARGET_ARMOR.on) {
-            for (int i = 0; i < ARMOR.length; i++) ctx.drawItem(t.getEquippedStack(ARMOR[i]), x + 4 + i * 18, y + 27);
-            ctx.drawItem(t.getMainHandStack(), x + 82, y + 27);
+        if (gear) {
+            int row = y + (Module.TARGET_HEALTH.on ? 27 : 14);
+            for (int i = 0; i < ARMOR.length; i++) ctx.drawItem(t.getEquippedStack(ARMOR[i]), x + 4 + i * 18, row);
+            ctx.drawItem(t.getMainHandStack(), x + 82, row);
         }
     }
 
