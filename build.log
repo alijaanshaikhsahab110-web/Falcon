@@ -1,30 +1,30 @@
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.experience_orb.pickup
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.arrow.hit_player
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.pling
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.bell
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.bit
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.chime
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.cow_bell
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.xylophone
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.hat
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.amethyst_block.chime
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.amethyst_block.hit
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.anvil.land
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.player.attack.crit
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.player.attack.sweep
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.glass.break
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.item.pickup
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.bamboo.break
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.chicken.egg
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.firework_rocket.blast
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.bell.use
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists item.trident.hit
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.player.levelup
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.cat.ambient
-[09:27:44] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.villager.yes
-[09:27:55] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: block ESP finds chest and diamond
-[09:27:55] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: hit sound fires
-[09:27:56] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: kill sound fires
-[09:27:56] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: break sound fires
-[09:27:57] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: clicking a module toggles it
-[09:27:58] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: every module turns on and off without crashing
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.experience_orb.pickup
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.arrow.hit_player
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.pling
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.bell
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.bit
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.chime
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.cow_bell
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.xylophone
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.note_block.hat
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.amethyst_block.chime
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.amethyst_block.hit
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.anvil.land
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.player.attack.crit
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.player.attack.sweep
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.glass.break
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.item.pickup
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.bamboo.break
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.chicken.egg
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.firework_rocket.blast
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists block.bell.use
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists item.trident.hit
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.player.levelup
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.cat.ambient
+[11:59:37] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: sound exists entity.villager.yes
+[11:59:50] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: block ESP finds chest and diamond
+[11:59:50] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: hit sound fires
+[11:59:51] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: kill sound fires
+[11:59:51] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: break sound fires
+[11:59:53] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: clicking a module toggles it
+[11:59:54] [Test thread/INFO] (Minecraft) [STDOUT]: PASSED: every module turns on and off without crashing
