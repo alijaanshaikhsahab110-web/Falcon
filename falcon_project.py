@@ -870,13 +870,18 @@ public class Falcon implements ClientModInitializer {
             for (Module m : Module.values()) if (m.on && m != Module.MODULE_LIST) activeList.add(m);
             activeList.sort(Comparator.comparingInt((Module m) -> c.textRenderer.getWidth(m.label)).reversed());
         }
-        for (Module m : activeList) {
-            if (y > h - 105) break;
+        int room = Math.max(1, (h - 93 - y) / 10);
+        int shown = activeList.size() > room ? room - 1 : activeList.size();
+        for (Module m : activeList.subList(0, shown)) {
             int x = w - c.textRenderer.getWidth(m.label) - 8;
             ctx.fill(x - 3, y - 1, w, y + 9, 0x90000000);
             ctx.fill(w - 2, y - 1, w, y + 9, Ui.ACCENT);
             ctx.drawTextWithShadow(c.textRenderer, m.label, x, y, Ui.ACCENT);
             y += 10;
+        }
+        if (shown < activeList.size()) {
+            String more = "+" + (activeList.size() - shown) + " more";
+            ctx.drawTextWithShadow(c.textRenderer, more, w - c.textRenderer.getWidth(more) - 8, y, Ui.MUTED);
         }
     }
 
@@ -1422,12 +1427,12 @@ im = Image.new('RGBA', (512, 512))
 d = ImageDraw.Draw(im)
 white, red = (255, 255, 255), (225, 29, 46)
 d.ellipse((8, 8, 504, 504), fill=(12, 12, 16), outline=red, width=18)
-d.line([(80, 335), (137, 175), (194, 335)], fill=white, width=30, joint='curve')
-d.line([(104, 278), (170, 278)], fill=white, width=26)
-d.line([(318, 180), (428, 180), (318, 330), (432, 330)], fill=white, width=30, joint='curve')
-d.ellipse((206, 206, 260, 262), fill=red)
-d.ellipse((252, 206, 306, 262), fill=red)
-d.polygon([(209, 246), (303, 246), (256, 314)], fill=red)
+d.line([(46, 335), (94, 175), (142, 335)], fill=white, width=32, joint='curve')
+d.line([(62, 280), (126, 280)], fill=white, width=26)
+d.line([(372, 178), (464, 178), (372, 332), (468, 332)], fill=white, width=32, joint='curve')
+d.ellipse((164, 176, 262, 276), fill=red)
+d.ellipse((250, 176, 348, 276), fill=red)
+d.polygon([(170, 248), (342, 248), (256, 354)], fill=red)
 os.makedirs('src/main/resources/assets/falcon', exist_ok=True)
 im.resize((128, 128), Image.LANCZOS).save('src/main/resources/assets/falcon/icon.png')
 
