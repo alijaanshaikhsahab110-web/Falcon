@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 
 FILES = {}
 FILES['build.gradle'] = r'''plugins { id 'fabric-loom' version '1.14-SNAPSHOT' }
-version = '2.0.0'
+version = '2.1.0'
 group = 'com.falcon'
 base { archivesName = 'falcon-client' }
 fabricApi {
@@ -34,118 +34,6 @@ FILES['settings.gradle'] = r'''pluginManagement {
     }
 }
 rootProject.name = 'falcon-client'
-'''
-FILES['src/gametest/java/com/falcon/test/FalconTest.java'] = r'''package com.falcon.test;
-
-import com.falcon.BlockEspScreen;
-import com.falcon.Esp;
-import com.falcon.Falcon;
-import com.falcon.MenuScreen;
-import com.falcon.Module;
-import com.falcon.SoundScreen;
-import com.falcon.Sounds;
-import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
-import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.passive.CowEntity;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-
-/** Starts a real game and exercises the client. */
-public class FalconTest implements FabricClientGameTest {
-    private static void check(boolean ok, String what) {
-        if (!ok) throw new AssertionError("FAILED: " + what);
-        System.out.println("PASSED: " + what);
-    }
-
-    @Override
-    public void runTest(ClientGameTestContext context) {
-        for (String[] sound : Sounds.LIST) {
-            check(Registries.SOUND_EVENT.containsId(Identifier.ofVanilla(sound[1])), "sound exists " + sound[1]);
-        }
-        try (TestSingleplayerContext game = context.worldBuilder().create()) {
-            game.getClientWorld().waitForChunksRender();
-            game.getServer().runCommand("gamemode creative @a");
-            game.getServer().runCommand("execute as @a at @s run tp @s ~ ~ ~ 0 20");
-            game.getServer().runCommand("execute at @a run setblock ~2 ~ ~3 minecraft:chest");
-            game.getServer().runCommand("execute at @a run setblock ~-2 ~ ~3 minecraft:diamond_ore");
-            game.getServer().runCommand("execute at @a run summon minecraft:cow ~ ~ ~3 {NoAI:1b}");
-            game.getServer().runCommand("item replace entity @a weapon.offhand with minecraft:shield");
-            game.getServer().runCommand("item replace entity @a armor.head with minecraft:diamond_helmet");
-            context.waitTicks(20);
-
-            context.runOnClient(client -> {
-                for (Module m : Module.values()) if (!m.on) Falcon.toggle(m);
-            });
-            context.waitTicks(60);
-            check(context.computeOnClient(client -> Esp.boxCount()) >= 2, "block ESP finds chest and diamond");
-            context.takeScreenshot("1-hud");
-
-            int hits = Falcon.hits;
-            context.runOnClient(client -> {
-                for (Entity e : client.world.getEntities()) {
-                    if (e instanceof CowEntity) {
-                        client.interactionManager.attackEntity(client.player, e);
-                        break;
-                    }
-                }
-            });
-            context.waitTicks(2);
-            check(Falcon.hits == hits + 1, "hit sound fires");
-            game.getServer().runCommand("kill @e[type=minecraft:cow]");
-            context.waitTicks(10);
-            check(Falcon.kills == 1, "kill sound fires");
-
-            context.runOnClient(client -> {
-                BlockPos chest = client.player.getBlockPos().add(2, 0, 3);
-                client.interactionManager.attackBlock(chest, Direction.UP);
-            });
-            context.waitTicks(5);
-            check(Falcon.breaks == 1, "break sound fires");
-
-            context.setScreen(() -> new MenuScreen(null));
-            context.waitTicks(10);
-            context.takeScreenshot("2-menu");
-            boolean fps = Module.FPS.on;
-            double[] at = context.computeOnClient(client -> {
-                int[] p = ((MenuScreen) client.currentScreen).rowCenter(Module.FPS);
-                double scale = client.getWindow().getScaleFactor();
-                return new double[] {p[0] * scale, p[1] * scale};
-            });
-            context.getInput().setCursorPos(at[0], at[1]);
-            context.getInput().pressMouse(0);
-            context.waitTicks(2);
-            check(Module.FPS.on != fps, "clicking a module toggles it");
-
-            context.setScreen(() -> new BlockEspScreen(null));
-            context.waitTicks(5);
-            context.takeScreenshot("3-blocks");
-            context.setScreen(() -> new SoundScreen(null, Sounds.Event.HIT));
-            context.waitTicks(5);
-            context.takeScreenshot("4-sounds");
-            context.setScreen(() -> new InventoryScreen(net.minecraft.client.MinecraftClient.getInstance().player));
-            context.waitTicks(5);
-            context.setScreen(() -> null);
-            context.runOnClient(client -> {
-                for (Module m : Module.values()) if (m.on) Falcon.toggle(m);
-            });
-            context.waitTicks(10);
-            check(true, "every module turns on and off without crashing");
-        }
-    }
-}
-'''
-FILES['src/gametest/resources/fabric.mod.json'] = r'''{
-  "schemaVersion": 1,
-  "id": "falcon-test",
-  "version": "1.0.0",
-  "environment": "client",
-  "entrypoints": { "fabric-client-gametest": ["com.falcon.test.FalconTest"] }
-}
 '''
 FILES['src/main/java/com/falcon/BlockEspScreen.java'] = r'''package com.falcon;
 
@@ -187,27 +75,24 @@ public class BlockEspScreen extends Screen {
     public void render(DrawContext ctx, int mx, int my, float delta) {
         super.render(ctx, mx, my, delta);
         int l = left(), t = top();
-        ctx.fill(l - 1, t - 1, l + 325, t + 215, Ui.ACCENT);
-        ctx.fill(l, t, l + 324, t + 214, Ui.PANEL);
-        ctx.fill(l, t, l + 324, t + 2, Ui.ACCENT);
-        ctx.drawCenteredTextWithShadow(textRenderer, "BLOCK ESP  " + (page + 1) + "/" + pages(), width / 2, t + 7, Ui.TEXT);
+        Ui.window(ctx, l, t - 7, 324, 223, "BLOCK ESP", "Page " + (page + 1) + "/" + pages());
 
         EspBlock[] all = EspBlock.values();
         for (int i = 0; i < PER_PAGE && page * PER_PAGE + i < all.length; i++) {
             EspBlock b = all[page * PER_PAGE + i];
-            int x = l + 4 + (i % 2) * 160, y = t + 20 + (i / 2) * 20;
-            ctx.fill(x, y, x + 156, y + 18, Ui.in(mx, my, x, y, 156, 18) ? Ui.HOVER : Ui.ROW);
+            int x = l + 4 + (i % 2) * 160, y = t + 22 + (i / 2) * 20;
+            Ui.round(ctx, x, y, 156, 18, Ui.in(mx, my, x, y, 156, 18) ? Ui.HOVER : Ui.ROW);
             if (b.on) ctx.fill(x, y, x + 2, y + 18, EspBlock.COLORS[b.color]);
             ctx.drawItem(new ItemStack(b.icon), x + 4, y + 1);
             ctx.drawTextWithShadow(textRenderer, b.label, x + 23, y + 5, b.on ? Ui.TEXT : Ui.MUTED);
             ctx.fill(x + 120, y + 3, x + 132, y + 15, Ui.TEXT);
             ctx.fill(x + 121, y + 4, x + 131, y + 14, EspBlock.COLORS[b.color]);
-            Ui.toggle(ctx, x + 136, y + 5, b.on);
+            Ui.toggle(ctx, x + 134, y + 4, b.on);
         }
-        ctx.drawCenteredTextWithShadow(textRenderer, "Tap the colour square to change colour", width / 2, t + 182, Ui.MUTED);
-        Ui.button(ctx, l + 4, t + 193, 80, 17, "< Prev", false, mx, my);
-        Ui.button(ctx, width / 2 - 40, t + 193, 80, 17, "Back", false, mx, my);
-        Ui.button(ctx, l + 240, t + 193, 80, 17, "Next >", false, mx, my);
+        ctx.drawCenteredTextWithShadow(textRenderer, "Tap the colour square to change colour", width / 2, t + 185, Ui.MUTED);
+        Ui.button(ctx, l + 4, t + 196, 80, 17, "< Prev", false, mx, my);
+        Ui.button(ctx, width / 2 - 40, t + 196, 80, 17, "Back", false, mx, my);
+        Ui.button(ctx, l + 240, t + 196, 80, 17, "Next >", false, mx, my);
     }
 
     @Override
@@ -217,7 +102,7 @@ public class BlockEspScreen extends Screen {
         EspBlock[] all = EspBlock.values();
         for (int i = 0; i < PER_PAGE && page * PER_PAGE + i < all.length; i++) {
             EspBlock b = all[page * PER_PAGE + i];
-            int x = l + 4 + (i % 2) * 160, y = t + 20 + (i / 2) * 20;
+            int x = l + 4 + (i % 2) * 160, y = t + 22 + (i / 2) * 20;
             if (!Ui.in(mx, my, x, y, 156, 18)) continue;
             if (Ui.in(mx, my, x + 116, y, 18, 18)) {
                 b.color = (b.color + 1) % EspBlock.COLORS.length;
@@ -230,11 +115,11 @@ public class BlockEspScreen extends Screen {
             Falcon.save();
             return true;
         }
-        if (Ui.in(mx, my, l + 4, t + 193, 80, 17)) {
+        if (Ui.in(mx, my, l + 4, t + 196, 80, 17)) {
             page = (page + pages() - 1) % pages();
-        } else if (Ui.in(mx, my, l + 240, t + 193, 80, 17)) {
+        } else if (Ui.in(mx, my, l + 240, t + 196, 80, 17)) {
             page = (page + 1) % pages();
-        } else if (Ui.in(mx, my, width / 2 - 40, t + 193, 80, 17)) {
+        } else if (Ui.in(mx, my, width / 2 - 40, t + 196, 80, 17)) {
             close();
         } else {
             return super.mouseClicked(click, doubled);
@@ -808,12 +693,16 @@ public class Falcon implements ClientModInitializer {
         }
         if (Module.MODULE_LIST.on) moduleList(ctx, c, w, h);
 
-        int y = 28;
-        for (String s : lines) {
-            ctx.fill(2, y - 2, 10 + c.textRenderer.getWidth(s), y + 9, 0x90000000);
-            ctx.fill(2, y - 2, 4, y + 9, Ui.ACCENT);
-            ctx.drawTextWithShadow(c.textRenderer, s, 7, y, 0xFFFFFFFF);
-            y += 11;
+        if (!lines.isEmpty()) {
+            int wide = 0;
+            for (String s : lines) wide = Math.max(wide, c.textRenderer.getWidth(s));
+            Ui.round(ctx, 3, 26, wide + 14, lines.size() * 11 + 6, 0xA00C0D12);
+            ctx.fill(3, 30, 5, 28 + lines.size() * 11, Ui.ACCENT);
+            int y = 30;
+            for (String s : lines) {
+                ctx.drawTextWithShadow(c.textRenderer, s, 10, y, 0xFFFFFFFF);
+                y += 11;
+            }
         }
 
         if (Module.ARMOR.on) {
@@ -888,9 +777,8 @@ public class Falcon implements ClientModInitializer {
     private static void watermark(DrawContext ctx, MinecraftClient c, int w) {
         String name = "\u00a7lFALCON";
         int x = w - c.textRenderer.getWidth(name) - 30;
-        ctx.fill(x, 18, w - 4, 32, 0xE6000000);
-        ctx.fill(x, 18, x + 2, 32, Ui.ACCENT);
-        ctx.fill(x, 31, w - 4, 32, Ui.ACCENT);
+        Ui.round(ctx, x, 18, w - 4 - x, 15, 0xE60C0D12);
+        ctx.fill(x + 3, 32, w - 7, 33, Ui.ACCENT);
         Ui.logo(ctx, x + 5, 19, 12);
         ctx.drawTextWithShadow(c.textRenderer, name, x + 20, 21, Ui.ACCENT);
     }
@@ -900,9 +788,9 @@ public class Falcon implements ClientModInitializer {
     }
 
     private static void key(DrawContext ctx, String label, int x, int y, KeyBinding k) {
-        ctx.fill(x, y, x + 16, y + 16, k.isPressed() ? 0xC0FFFFFF : 0x80000000);
+        Ui.round(ctx, x, y, 16, 16, k.isPressed() ? Ui.ACCENT : 0x900C0D12);
         ctx.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, label, x + 8, y + 4,
-                k.isPressed() ? 0xFF000000 : 0xFFFFFFFF);
+                0xFFFFFFFF);
     }
 
     private static void shulker(Object screen, DrawContext ctx) {
@@ -937,11 +825,13 @@ import org.lwjgl.glfw.GLFW;
 import java.util.Arrays;
 import java.util.List;
 
-/** Click GUI: one column per category. */
+/** Main menu: categories on the left, module cards on the right. */
 public class MenuScreen extends Screen {
     private static final String[] TABS = {"PvP", "HUD", "Boost", "ESP", "Sound"};
-    private static final List<List<Module>> COLUMNS = columns();
-    private static final int ROW_H = 13;
+    private static final List<List<Module>> TABLE = table();
+    private static final float[] SWITCH = new float[Module.values().length];
+    private static final int H = 222, SIDE = 80;
+    private static int tab;
     private final Screen parent;
     private final long opened = Util.getMeasuringTimeMs();
     private boolean bindMode;
@@ -950,35 +840,48 @@ public class MenuScreen extends Screen {
     public MenuScreen(Screen parent) {
         super(Text.literal("Falcon Client"));
         this.parent = parent;
+        for (Module m : Module.values()) SWITCH[m.ordinal()] = m.on ? 1.0f : 0.0f;
     }
 
-    private static List<List<Module>> columns() {
+    private static List<List<Module>> table() {
         return java.util.stream.IntStream.range(0, TABS.length)
-                .mapToObj(tab -> Arrays.stream(Module.values()).filter(m -> m.tab == tab).toList()).toList();
+                .mapToObj(t -> Arrays.stream(Module.values()).filter(m -> m.tab == t).toList()).toList();
     }
 
-    private int colW() {
-        return Math.min(100, (width - 24) / 5);
+    private int w() {
+        return Math.min(410, width - 12);
     }
 
-    private int colX(int col) {
-        return (width - (colW() * 5 + 16)) / 2 + col * (colW() + 4);
+    private int left() {
+        return (width - w()) / 2;
     }
 
     private int top() {
-        return Math.max(20, height / 2 - 106);
+        return Math.max(2, (height - H) / 2);
     }
 
-    /** Short slide-in when the menu opens. */
-    private int slide() {
-        long age = Util.getMeasuringTimeMs() - opened;
-        return age >= 150 ? 0 : (int) ((150 - age) / 15);
+    private int cardW() {
+        return (w() - SIDE - 16) / 2;
     }
 
-    /** Middle of a module row, in GUI coordinates. */
+    private int cardX(int i) {
+        return left() + SIDE + 6 + (i % 2) * (cardW() + 4);
+    }
+
+    private int cardY(int i) {
+        return top() + 33 + (i / 2) * 31;
+    }
+
+    /** Opens the module's category and returns a point on its card, in GUI coordinates. */
     public int[] rowCenter(Module m) {
-        return new int[] {colX(m.tab) + colW() / 2 - 10,
-                top() + 16 + COLUMNS.get(m.tab).indexOf(m) * ROW_H + ROW_H / 2};
+        tab = m.tab;
+        int i = TABLE.get(tab).indexOf(m);
+        return new int[] {cardX(i) + cardW() / 3, cardY(i) + 14};
+    }
+
+    /** A point on a category button, in GUI coordinates. */
+    public int[] tabCenter(int index) {
+        return new int[] {left() + SIDE / 2, top() + 34 + index * 24 + 10};
     }
 
     private static Sounds.Event soundOf(Module m) {
@@ -997,47 +900,54 @@ public class MenuScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        ctx.fillGradient(0, 0, width, height, 0xB0000000, 0xC0240508);
+        ctx.fillGradient(0, 0, width, height, 0xA0000000, 0xC0120406);
     }
 
     @Override
     public void render(DrawContext ctx, int mx, int my, float delta) {
         super.render(ctx, mx, my, delta);
-        int w = colW(), t = top(), drop = slide();
-        String title = "\u00a7lFALCON";
-        int titleX = width / 2 - (textRenderer.getWidth(title) + 18) / 2;
-        Ui.logo(ctx, titleX, t - 17, 14);
-        ctx.drawTextWithShadow(textRenderer, title, titleX + 18, t - 14, Ui.ACCENT);
-        String hint = "Tap to toggle. ... opens options.";
+        long age = Util.getMeasuringTimeMs() - opened;
+        int l = left(), t = top() + (age >= 150 ? 0 : (int) ((150 - age) / 18)), drop = t - top();
+        long on = Arrays.stream(Module.values()).filter(m -> m.on).count();
+        String status = on + " active";
+        if (binding != null) status = "Press a key (Esc clears)";
+        else if (bindMode) status = "Tap a module to bind";
+        else if (tab == 3 && !Falcon.espAllowed(client)) status = "ESP needs op here";
+        Ui.window(ctx, l, t, w(), H, "CLIENT", status);
 
-        for (int col = 0; col < TABS.length; col++) {
-            int x = colX(col), y0 = t + drop;
-            List<Module> list = COLUMNS.get(col);
-            ctx.fill(x, y0, x + w, y0 + 16 + list.size() * ROW_H, Ui.PANEL);
-            ctx.fill(x, y0 + 14, x + w, y0 + 16, Ui.ACCENT);
-            ctx.drawCenteredTextWithShadow(textRenderer, TABS[col], x + w / 2, y0 + 3, Ui.TEXT);
-            for (int i = 0; i < list.size(); i++) {
-                Module m = list.get(i);
-                int y = y0 + 16 + i * ROW_H;
-                boolean hover = Ui.in(mx, my, x, y, w, ROW_H);
-                if (hover) hint = m.description;
-                if (m.on) ctx.fill(x, y, x + w, y + ROW_H - 1, hover ? 0xFFA81C28 : 0xFF8E1620);
-                else if (hover) ctx.fill(x, y, x + w, y + ROW_H - 1, Ui.HOVER);
-                ctx.drawTextWithShadow(textRenderer, m.label, x + 4, y + 2, m.on ? Ui.TEXT : Ui.MUTED);
-                String tag = m == binding ? "?" : hasOptions(m) ? "..." : m.key >= 0 ? keyName(m.key) : "";
-                int tagX = x + w - 3 - textRenderer.getWidth(tag);
-                if (tagX > x + 6 + textRenderer.getWidth(m.label)) {
-                    ctx.drawTextWithShadow(textRenderer, tag, tagX, y + 2, Ui.MUTED);
-                }
+        ctx.fill(l, t + 27, l + SIDE, t + H - 2, Ui.SIDE);
+        for (int i = 0; i < TABS.length; i++) {
+            int y = t + 34 + i * 24;
+            boolean selected = i == tab;
+            if (selected || Ui.in(mx, my, l + 4, y, SIDE - 8, 20)) {
+                Ui.round(ctx, l + 4, y, SIDE - 8, 20, selected ? Ui.ACTIVE : Ui.HOVER);
             }
+            if (selected) ctx.fill(l + 4, y + 3, l + 6, y + 17, Ui.ACCENT);
+            ctx.drawTextWithShadow(textRenderer, TABS[i], l + 14, y + 6, selected ? Ui.TEXT : Ui.MUTED);
+            String count = String.valueOf(TABLE.get(i).stream().filter(m -> m.on).count());
+            ctx.drawTextWithShadow(textRenderer, count, l + SIDE - 10 - textRenderer.getWidth(count), y + 6,
+                    selected ? Ui.ACCENT : Ui.OFF);
         }
+        Ui.button(ctx, l + 6, t + H - 46, SIDE - 12, 18, "Bind keys", bindMode, mx, my);
+        Ui.button(ctx, l + 6, t + H - 24, SIDE - 12, 18, "Done", false, mx, my);
 
-        if (binding != null) hint = "Press a key for " + binding.label + " (Esc clears)";
-        else if (bindMode) hint = "Tap a module, then press a key";
-        else if (!Falcon.espAllowed(client)) hint = "ESP needs op on this server";
-        ctx.drawCenteredTextWithShadow(textRenderer, hint, width / 2, t + 178, Ui.TEXT);
-        Ui.button(ctx, width / 2 - 84, t + 192, 80, 16, "Bind keys", bindMode, mx, my);
-        Ui.button(ctx, width / 2 + 4, t + 192, 80, 16, "Done", false, mx, my);
+        List<Module> list = TABLE.get(tab);
+        for (int i = 0; i < list.size(); i++) {
+            Module m = list.get(i);
+            int x = cardX(i), y = cardY(i) + drop, w = cardW();
+            boolean hover = Ui.in(mx, my, x, y, w, 28);
+            Ui.round(ctx, x, y, w, 28, hover ? Ui.HOVER : m.on ? Ui.ACTIVE : Ui.ROW);
+            if (m.on) ctx.fill(x, y + 4, x + 2, y + 24, Ui.ACCENT);
+            String name = m.label + (m.key >= 0 ? " \u00a78[" + keyName(m.key) + "]" : "");
+            int room = w - 36;
+            ctx.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(name, room), x + 7, y + 5, Ui.TEXT);
+            ctx.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(m.description, w - (hasOptions(m) ? 30 : 10)),
+                    x + 7, y + 17, Ui.MUTED);
+            float target = m.on ? 1.0f : 0.0f;
+            SWITCH[m.ordinal()] += (target - SWITCH[m.ordinal()]) * 0.25f;
+            Ui.toggle(ctx, x + w - 26, y + 4, SWITCH[m.ordinal()]);
+            if (hasOptions(m)) Ui.button(ctx, x + w - 24, y + 16, 18, 10, "\u00b7\u00b7\u00b7", false, mx, my);
+        }
     }
 
     static String keyName(int key) {
@@ -1047,34 +957,40 @@ public class MenuScreen extends Screen {
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
         double mx = click.x(), my = click.y();
-        int w = colW(), t = top();
-        for (int col = 0; col < TABS.length; col++) {
-            List<Module> list = COLUMNS.get(col);
-            for (int i = 0; i < list.size(); i++) {
-                Module m = list.get(i);
-                int x = colX(col), y = t + 16 + i * ROW_H;
-                if (!Ui.in(mx, my, x, y, w, ROW_H)) continue;
-                boolean options = hasOptions(m) && (click.button() == 1 || Ui.in(mx, my, x + w - 18, y, 18, ROW_H));
-                if (options && !bindMode) {
-                    Ui.click(1.0f);
-                    client.setScreen(m == Module.BLOCK_ESP ? new BlockEspScreen(this) : new SoundScreen(this, soundOf(m)));
-                } else if (bindMode || click.button() == 1) {
-                    binding = m;
-                    Ui.click(1.2f);
-                } else {
-                    Falcon.toggle(m);
-                    Ui.click(m.on ? 1.4f : 0.7f);
-                }
+        int l = left(), t = top();
+        for (int i = 0; i < TABS.length; i++) {
+            if (Ui.in(mx, my, l + 4, t + 34 + i * 24, SIDE - 8, 20)) {
+                tab = i;
+                binding = null;
+                Ui.click(1.0f);
                 return true;
             }
         }
-        if (Ui.in(mx, my, width / 2 - 84, t + 192, 80, 16)) {
+        List<Module> list = TABLE.get(tab);
+        for (int i = 0; i < list.size(); i++) {
+            Module m = list.get(i);
+            int x = cardX(i), y = cardY(i), w = cardW();
+            if (!Ui.in(mx, my, x, y, w, 28)) continue;
+            boolean options = hasOptions(m) && (click.button() == 1 || Ui.in(mx, my, x + w - 28, y + 14, 28, 14));
+            if (options && !bindMode) {
+                Ui.click(1.0f);
+                client.setScreen(m == Module.BLOCK_ESP ? new BlockEspScreen(this) : new SoundScreen(this, soundOf(m)));
+            } else if (bindMode || click.button() == 1) {
+                binding = m;
+                Ui.click(1.2f);
+            } else {
+                Falcon.toggle(m);
+                Ui.click(m.on ? 1.4f : 0.7f);
+            }
+            return true;
+        }
+        if (Ui.in(mx, my, l + 6, t + H - 46, SIDE - 12, 18)) {
             bindMode = !bindMode;
             binding = null;
             Ui.click(1.0f);
             return true;
         }
-        if (Ui.in(mx, my, width / 2 + 4, t + 192, 80, 16)) {
+        if (Ui.in(mx, my, l + 6, t + H - 24, SIDE - 12, 18)) {
             Ui.click(1.0f);
             close();
             return true;
@@ -1103,29 +1019,29 @@ public class MenuScreen extends Screen {
 FILES['src/main/java/com/falcon/Module.java'] = r'''package com.falcon;
 
 public enum Module {
-    ARMOR("Armor", 0, "Armor and durability on screen"), POTIONS("Potions", 0, "Potion timers"),
+    ARMOR("Armor", 0, "Armor and durability"), POTIONS("Potions", 0, "Potion timers"),
     CPS("CPS", 0, "Clicks per second"), KEYSTROKES("Keystrokes", 0, "Shows keys you press"),
-    COMBO("Combo", 0, "Counts your hits in a row"), COOLDOWN("Cooldown", 0, "Attack cooldown bar"),
-    CROSSHAIR("Crosshair", 0, "Green crosshair"), LOW_FIRE("Low fire", 0, "Fire covers less of the screen"),
+    COMBO("Combo", 0, "Hits in a row"), COOLDOWN("Cooldown", 0, "Attack cooldown bar"),
+    CROSSHAIR("Crosshair", 0, "Green crosshair"), LOW_FIRE("Low fire", 0, "Less fire on screen"),
     LOW_SHIELD("Low shield", 0, "Shield sits lower"), TOGGLE_SPRINT("Toggle sprint", 0, "Always sprint"),
     ZOOM("Zoom (C)", 0, "Hold C to zoom"), TOTEMS("Totems", 0, "Totem counter"),
 
     FPS("FPS", 1, "Frames per second"), PING("Ping", 1, "Server delay"),
     DEATH_COORDS("Death coords", 1, "Where you last died"), DURABILITY("Durability", 1, "Warns before gear breaks"),
-    LIGHT("Light level", 1, "Block light where you stand"), SATURATION("Saturation", 1, "Hidden food value"),
-    SHULKER("Shulkers", 1, "Preview shulker contents"), BLOCK_INFO("Block info", 1, "Name of the block you aim at"),
-    MODULE_LIST("Module list", 1, "Active modules on screen"),
+    LIGHT("Light level", 1, "Light where you stand"), SATURATION("Saturation", 1, "Hidden food value"),
+    SHULKER("Shulkers", 1, "Peek inside shulkers"), BLOCK_INFO("Block info", 1, "Block you aim at"),
+    MODULE_LIST("Module list", 1, "Active module list"),
 
-    FULLBRIGHT("Fullbright", 2, "See in the dark"), PARTICLES("Particles", 2, "Fewer particles, more FPS"),
+    FULLBRIGHT("Fullbright", 2, "See in the dark"), PARTICLES("Particles", 2, "Fewer particles"),
     NO_FOG("No fog", 2, "Turns fog off"), NO_CLOUDS("No clouds", 2, "Turns clouds off"),
-    ENTITY_DISTANCE("Entity limit", 2, "Draws fewer far mobs"),
+    ENTITY_DISTANCE("Entity limit", 2, "Fewer far mobs"),
 
-    CHEST_FINDER("Chest finder", 3, "Lists the nearest chests"), BLOCK_ESP("Block ESP", 3, "Boxes on chosen blocks"),
-    ENTITY_HIGHLIGHT("Entity ESP", 3, "Boxes on mobs, players, items"),
+    CHEST_FINDER("Chest finder", 3, "Nearest chests"), BLOCK_ESP("Block ESP", 3, "Boxes on blocks"),
+    ENTITY_HIGHLIGHT("Entity ESP", 3, "Boxes on entities"),
 
-    HIT_SOUND("Hit sound", 4, "Sound when you hit"), KILL_SOUND("Kill sound", 4, "Sound when your target dies"),
-    BREAK_SOUND("Break sound", 4, "Sound when a block breaks"), MINE_SOUND("Mining sound", 4, "Ticks while you mine"),
-    HIT_MARKER("Hit marker", 4, "Flash on the crosshair when you hit");
+    HIT_SOUND("Hit sound", 4, "Plays on hit"), KILL_SOUND("Kill sound", 4, "Plays on kill"),
+    BREAK_SOUND("Break sound", 4, "Plays on break"), MINE_SOUND("Mining sound", 4, "Ticks while you mine"),
+    HIT_MARKER("Hit marker", 4, "Flash on hit");
 
     public final String label, description;
     public final int tab;
@@ -1179,14 +1095,13 @@ public class SoundScreen extends Screen {
     public void render(DrawContext ctx, int mx, int my, float delta) {
         super.render(ctx, mx, my, delta);
         int l = left(), t = top();
-        ctx.fill(l - 1, t - 1, l + 325, t + 215, Ui.ACCENT);
-        ctx.fill(l, t, l + 324, t + 214, Ui.PANEL);
+        Ui.window(ctx, l, t - 7, 324, 223, "SOUNDS", "Tap to hear");
         Sounds.Event[] events = Sounds.Event.values();
         for (int i = 0; i < events.length; i++) {
-            Ui.button(ctx, l + 4 + i * 80, t + 4, 76, 16, events[i].label, events[i] == event, mx, my);
+            Ui.button(ctx, l + 4 + i * 80, t + 24, 76, 16, events[i].label, events[i] == event, mx, my);
         }
         for (int i = 0; i < Sounds.LIST.length; i++) {
-            Ui.button(ctx, l + 4 + (i % 3) * 106, t + 25 + (i / 3) * 20, 104, 18, Sounds.LIST[i][0],
+            Ui.button(ctx, l + 4 + (i % 3) * 106, t + 44 + (i / 3) * 18, 104, 16, Sounds.LIST[i][0],
                     i == event.choice, mx, my);
         }
         Ui.button(ctx, l + 4, t + 192, 104, 17, "Volume " + Sounds.volume + "%", false, mx, my);
@@ -1199,14 +1114,14 @@ public class SoundScreen extends Screen {
         int l = left(), t = top();
         Sounds.Event[] events = Sounds.Event.values();
         for (int i = 0; i < events.length; i++) {
-            if (Ui.in(mx, my, l + 4 + i * 80, t + 4, 76, 16)) {
+            if (Ui.in(mx, my, l + 4 + i * 80, t + 24, 76, 16)) {
                 event = events[i];
                 Ui.click(1.0f);
                 return true;
             }
         }
         for (int i = 0; i < Sounds.LIST.length; i++) {
-            if (Ui.in(mx, my, l + 4 + (i % 3) * 106, t + 25 + (i / 3) * 20, 104, 18)) {
+            if (Ui.in(mx, my, l + 4 + (i % 3) * 106, t + 44 + (i / 3) * 18, 104, 16)) {
                 event.choice = i;
                 Sounds.play(event);
                 Falcon.save();
@@ -1286,6 +1201,7 @@ public final class Sounds {
 FILES['src/main/java/com/falcon/Ui.java'] = r'''package com.falcon;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.sound.PositionedSoundInstance;
@@ -1294,30 +1210,56 @@ import net.minecraft.util.Identifier;
 
 /** Shared look of the Falcon screens. */
 final class Ui {
-    static final int PANEL = 0xF50B0B0F, ROW = 0xFF17171D, HOVER = 0xFF24242D, ACCENT = 0xFFE11D2E,
-            TEXT = 0xFFFFFFFF, MUTED = 0xFF8B8B96, OFF = 0xFF3A3A44;
+    static final int PANEL = 0xFA101116, SIDE = 0xFF0A0B0F, ROW = 0xFF191B23, HOVER = 0xFF232632,
+            ACTIVE = 0xFF24161B, LINE = 0xFF262934, ACCENT = 0xFFE11D2E, TEXT = 0xFFF2F3F7,
+            MUTED = 0xFF858A9A, OFF = 0xFF353946;
 
     private static final Identifier LOGO = Identifier.of("falcon", "icon.png");
 
     private Ui() {}
 
-    static void logo(DrawContext ctx, int x, int y, int size) {
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, LOGO, x, y, 0.0f, 0.0f, size, size, size, size);
-    }
-
     static boolean in(double mx, double my, int x, int y, int w, int h) {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
+    static void logo(DrawContext ctx, int x, int y, int size) {
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, LOGO, x, y, 0.0f, 0.0f, size, size, size, size);
+    }
+
+    /** Rectangle with softened corners. */
+    static void round(DrawContext ctx, int x, int y, int w, int h, int color) {
+        ctx.fill(x + 2, y, x + w - 2, y + 1, color);
+        ctx.fill(x + 1, y + 1, x + w - 1, y + 2, color);
+        ctx.fill(x, y + 2, x + w, y + h - 2, color);
+        ctx.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, color);
+        ctx.fill(x + 2, y + h - 1, x + w - 2, y + h, color);
+    }
+
+    /** Window with a logo and title bar. */
+    static void window(DrawContext ctx, int x, int y, int w, int h, String title, String right) {
+        TextRenderer font = MinecraftClient.getInstance().textRenderer;
+        round(ctx, x - 1, y - 1, w + 2, h + 2, LINE);
+        round(ctx, x, y, w, h, PANEL);
+        logo(ctx, x + 7, y + 5, 16);
+        ctx.drawTextWithShadow(font, "\u00a7lFALCON", x + 28, y + 9, ACCENT);
+        ctx.drawTextWithShadow(font, title, x + 34 + font.getWidth("\u00a7lFALCON"), y + 9, TEXT);
+        ctx.drawTextWithShadow(font, right, x + w - 8 - font.getWidth(right), y + 9, MUTED);
+        ctx.fill(x, y + 26, x + w, y + 27, LINE);
+    }
+
     static void button(DrawContext ctx, int x, int y, int w, int h, String label, boolean active, int mx, int my) {
-        ctx.fill(x, y, x + w, y + h, active ? ACCENT : in(mx, my, x, y, w, h) ? HOVER : ROW);
+        round(ctx, x, y, w, h, active ? ACCENT : in(mx, my, x, y, w, h) ? HOVER : ROW);
         ctx.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, label, x + w / 2, y + (h - 8) / 2, TEXT);
     }
 
     static void toggle(DrawContext ctx, int x, int y, boolean on) {
-        ctx.fill(x, y, x + 18, y + 9, on ? ACCENT : OFF);
-        int knob = on ? x + 10 : x + 1;
-        ctx.fill(knob, y + 1, knob + 7, y + 8, TEXT);
+        toggle(ctx, x, y, on ? 1.0f : 0.0f);
+    }
+
+    /** Pill switch; position runs from 0 (off) to 1 (on). */
+    static void toggle(DrawContext ctx, int x, int y, float position) {
+        round(ctx, x, y, 20, 10, position > 0.5f ? ACCENT : OFF);
+        round(ctx, x + 1 + Math.round(position * 10), y + 1, 8, 8, TEXT);
     }
 
     /** Higher pitch when something turns on, lower when it turns off. */
@@ -1400,7 +1342,7 @@ public class ShieldMixin {
 FILES['src/main/resources/fabric.mod.json'] = r'''{
   "schemaVersion": 1,
   "id": "falcon",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "name": "Falcon Client",
   "icon": "assets/falcon/icon.png",
   "environment": "client",
@@ -1436,49 +1378,4 @@ d.polygon([(170, 248), (342, 248), (256, 354)], fill=red)
 os.makedirs('src/main/resources/assets/falcon', exist_ok=True)
 im.resize((128, 128), Image.LANCZOS).save('src/main/resources/assets/falcon/icon.png')
 
-
-# On GitHub: build, then start a real game to test it. Problems are written to build.log.
-if os.environ.get('GITHUB_ACTIONS'):
-    import glob, subprocess, sys
-
-    def sh(*args):
-        try:
-            run = subprocess.run(args, capture_output=True, text=True, timeout=1200)
-            code, out = run.returncode, run.stdout + run.stderr
-        except Exception as error:
-            code, out = 1, str(error)
-        print(out)
-        return code, out
-
-    def git(*args):
-        sh('git', *args)
-
-    git('config', 'user.name', 'github-actions')
-    git('config', 'user.email', 'github-actions@users.noreply.github.com')
-    code, log = sh('gradle', 'build')
-    if not code:
-        code, out = sh('xvfb-run', '-a', '-s', '-screen 0 1280x720x24', 'gradle', 'runClientGameTest')
-        log = out
-        shots = sorted(glob.glob('build/**/screenshots/*.png', recursive=True))
-        if shots:
-            sheet = Image.new('RGB', (1708, 480 * ((len(shots) + 1) // 2)))
-            for i, name in enumerate(shots):
-                sheet.paste(Image.open(name).convert('RGB').resize((854, 480)), (854 * (i % 2), 480 * (i // 2)))
-            sheet.save('shots.jpg', quality=70)
-            git('checkout', '-q', '-B', 'test-results')
-            git('add', '-f', 'shots.jpg')
-            git('commit', '-q', '-m', 'test screenshots')
-            git('push', '-f', 'origin', 'test-results')
-            git('checkout', '-q', 'main')
-    keep = [line for line in log.splitlines() if any(w in line for w in ('PASSED', 'FAILED', 'rror', 'xception', 'Caused', '.java:', 'went wrong'))]
-    if code:
-        open('build.log', 'w').write('\n'.join(keep[-150:]) + '\n----- end -----\n' + log[-6000:])
-        git('add', '-f', 'build.log')
-        git('commit', '-q', '-m', 'build log')
-        git('push')
-        sys.exit(1)
-    # A passing run leaves only the PASSED lines behind.
-    open('build.log', 'w').write('\n'.join(line for line in log.splitlines() if 'PASSED' in line) or 'passed')
-    git('add', '-f', 'build.log')
-    git('commit', '-q', '-m', 'test passed')
-    git('push')
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ci.py'), encoding='utf-8').read())
